@@ -1,0 +1,14 @@
+node_modules/
+/sessions/
+/database.json
+/tmp/
+.env
+.env.*
+/ref/
+/.ryo-git/
+/config.local.js
+*.log
+/.hosting/
+/.agents/
+/.aws/
+/.codex/

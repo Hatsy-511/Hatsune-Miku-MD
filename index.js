@@ -1,0 +1,56 @@
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+
+export function restartDelay(attempt) {
+  return Math.min(30000, 3000 * 2 ** Math.min(Math.max(0, attempt), 4));
+}
+
+export function launch() {
+  let child, timer, stableTimer, killTimer;
+  let stopping = false;
+  let reset = false;
+  let attempts = 0;
+  function start() {
+    reset = false;
+    child = fork(fileURLToPath(new URL('./main.js', import.meta.url)), process.argv.slice(2), {
+      stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+    });
+    child.on('message', (message) => {
+      if (message === 'reset' && !stopping && !reset) {
+        reset = true;
+        child.kill('SIGTERM');
+        killTimer = setTimeout(() => child.kill('SIGKILL'), 5000);
+      }
+      if (message === 'ready') {
+        clearTimeout(stableTimer);
+        stableTimer = setTimeout(() => { attempts = 0; }, 60000);
+      }
+    });
+    child.on('error', (error) => console.error('Launcher gagal membuat proses:', error.message));
+    child.once('exit', (code, signal) => {
+      clearTimeout(stableTimer);
+      clearTimeout(killTimer);
+      if (stopping || (!reset && (code === 0 || code === 78))) {
+        process.exitCode = stopping ? 0 : code;
+        return;
+      }
+      const wait = restartDelay(attempts++);
+      console.error(`Proses berhenti (${signal || code}); mulai ulang dalam ${wait / 1000} detik.`);
+      timer = setTimeout(start, wait);
+    });
+  }
+  function stop() {
+    if (stopping) return;
+    stopping = true;
+    clearTimeout(timer);
+    clearTimeout(stableTimer);
+    child?.kill('SIGTERM');
+    if (child && child.exitCode === null) killTimer = setTimeout(() => child.kill('SIGKILL'), 5000);
+  }
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  start();
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) launch();

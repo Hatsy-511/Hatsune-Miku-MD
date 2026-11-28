@@ -1,0 +1,9 @@
+{
+  "name": "ryo-yamada-md", "version": "1.0.0", "private": true, "type": "module",
+  "main": "index.js", "engines": { "node": ">=20" },
+  "scripts": { "start": "node index.js", "check": "node scripts/check.js", "test": "node --test test/*.test.js" },
+  "dependencies": {
+    "baileys": "7.0.0-rc14", "lowdb": "3.0.0", "pino": "9.6.0", "chalk": "5.4.1",
+    "yargs": "17.7.2", "moment-timezone": "0.5.48", "sharp": "0.34.3", "qrcode-terminal": "0.12.0"
+  }
+}
