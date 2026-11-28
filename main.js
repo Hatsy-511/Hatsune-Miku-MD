@@ -1,21 +1,21 @@
-import { readdir, stat, mkdir, rm, rename } from 'node:fs/promises';
+import { readdir, stat, mkdir, rm, rename, rmdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import config from '../../config.js';
-import { loadDatabase, ensureSettings } from '../lib/database.js';
-import { extendSocket } from '../lib/simple.js';
-import { createStore } from '../lib/store.js';
+import config from './config.js';
+import { loadDatabase, ensureSettings } from './lib/database.js';
+import { extendSocket } from './lib/simple.js';
+import { createStore } from './lib/store.js';
 import { createHandler, defaultDfail } from './handler.js';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('./', import.meta.url));
 
 function projectPaths(projectRoot) {
-  const data = path.join(projectRoot, 'src', 'data');
+  const data = path.join(projectRoot, 'json');
   return {
     root: projectRoot, data,
-    plugins: path.join(projectRoot, 'src', 'plugins'),
-    sessions: path.join(data, 'sessions'), tmp: path.join(data, 'tmp'),
+    plugins: path.join(projectRoot, 'plugins'),
+    sessions: path.join(projectRoot, 'sessions'), tmp: path.join(projectRoot, 'tmp'),
     database: path.join(data, 'database.json'),
   };
 }
@@ -31,14 +31,22 @@ export async function prepareDataDirectories(projectRoot = root) {
   const paths = projectPaths(projectRoot);
   await mkdir(paths.data, { recursive: true, mode: 0o700 });
   const moves = [];
-  for (const [legacy, destination] of [['database.json', paths.database], ['sessions', paths.sessions], ['tmp', paths.tmp]]) {
+  const destinations = new Set();
+  for (const [legacy, destination] of [
+    ['database.json', paths.database], ['src/data/database.json', paths.database],
+    ['src/data/sessions', paths.sessions], ['src/data/tmp', paths.tmp],
+  ]) {
     const source = path.join(projectRoot, legacy);
     if (!await exists(source)) continue;
-    if (await exists(destination)) throw new Error(`Data lama dan baru sama-sama ada: ${legacy}. Gabungkan secara manual sebelum menjalankan bot.`);
+    if (await exists(destination) || destinations.has(destination)) throw new Error(`Data lama dan baru sama-sama ada: ${legacy}. Gabungkan secara manual sebelum menjalankan bot.`);
     moves.push([source, destination]);
+    destinations.add(destination);
   }
   // Semua konflik diperiksa dahulu; database/sesi baru tidak boleh tertimpa.
   for (const [source, destination] of moves) await rename(source, destination);
+  // Hanya hapus direktori legacy yang benar-benar kosong; berkas lain tetap utuh.
+  try { await rmdir(path.join(projectRoot, 'src', 'data')); }
+  catch (error) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; }
   await mkdir(paths.sessions, { recursive: true, mode: 0o700 });
   await mkdir(paths.tmp, { recursive: true });
   return paths;

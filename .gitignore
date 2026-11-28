@@ -1,4 +1,9 @@
 node_modules/
+/sessions/
+/tmp/
+/json/database.json
+/json/database.json.*
+/database.json
 /src/data/
 .env
 .env.*

@@ -1,26 +1,26 @@
 # HATSUNE MIKU MD
 
-Core WhatsApp multi-device dan sistem menu, Node.js >=20, ESM. Entry point hanya `index.js`; pengaturan yang sering diedit tetap di `config.js`.
+Core WhatsApp multi-device dan menu, Node.js >=20, ESM. Kode kembali ke root/`lib/`/`plugins/`; `src/` hanya untuk aset statis. Pengaturan tetap di `config.js` dan perilaku command tidak diubah.
 
 ```text
 hatsune-miku-md/
-├── index.js
-├── config.js
-├── package.json
-├── README.md
-├── .gitignore
-└── src/
-    ├── core/       main.js, handler.js
-    ├── lib/        simple.js, database.js, MessageBuilder.js, levelling.js, print.js, store.js
-    ├── plugins/    27 kategori; hanya menu, setmenu, dan template disabled yang berisi kode
-    ├── assets/
-    │   └── media/  ryo.jpg dan tes.mp3 bila referensinya tersedia
-    ├── data/       database.json, sessions/, tmp/ (diabaikan Git)
-    ├── scripts/    pemeriksa sintaks dan runner tes
-    └── test/       tes core, loader, menu, dan relokasi path
+├── index.js, main.js, handler.js, config.js
+├── package.json, README.md, .gitignore
+├── Dockerfile, docker-compose.yml, .dockerignore
+├── lib/           simple.js, database.js, MessageBuilder.js, levelling.js, print.js, store.js
+│   └── testing/   pemeriksa sintaks dan pengujian regresi (tooling pengembangan)
+├── plugins/
+│   ├── main/      menu.js, _example.js (disabled)
+│   ├── owner/     setmenu.js
+│   └── 25 kategori lain, masing-masing kosong dengan .gitkeep
+├── media/         gambar dan audio menu bila tersedia
+├── json/          database.json dibuat saat runtime, diabaikan Git
+├── src/           hanya font, gambar, SVG, atau aset statis lain
+├── sessions/      sesi WhatsApp, diabaikan Git
+└── tmp/           berkas sementara, diabaikan Git
 ```
 
-Dari root proyek `hatsune-miku-md/`:
+Dari root proyek:
 
 ```sh
 npm install
@@ -30,23 +30,34 @@ npm run check
 npm test
 ```
 
-Edit `config.js`: isi `owners`/`rowners` dengan nomor internasional milik Anda (string digit, tanpa +). Login default pairing; nomor kosong diminta lewat terminal atau isi `login.phoneNumber`. Kode custom opsional tepat 8 karakter huruf/angka. Untuk QR gunakan `login.method: 'qr'` atau `node index.js --qr`. Tidak ada nomor/token bawaan dan tidak memakai .env. Banner, judul menu, dan watermark/footer memakai HATSUNE MIKU MD.
+`index.js` menampilkan banner HATSUNE MIKU MD lalu mem-fork `./main.js`. Path plugin, media, dan data ditentukan berdasarkan lokasi proyek, bukan current working directory. Loader memindai `plugins/**/*.js` dan mendeteksi tambah/ubah/hapus tanpa restart. `handler.js` mempertahankan pipeline izin, LID, self/public, ban, mute, limit, dan XP.
 
-Plugin dan data dicari berdasarkan lokasi file proyek, bukan current working directory. Sesi di `src/data/sessions/`, DB di `src/data/database.json`, dan berkas sementara di `src/data/tmp/`. DB disimpan berkala dan saat berhenti. Hanya satu proses boleh memakai satu folder sesi. Pada upgrade di tempat, data legacy di root (`database.json`, `sessions/`, `tmp/`) dipindahkan otomatis saat startup jika tujuan belum ada. Jika sumber dan tujuan sama-sama ada, startup dihentikan dengan pesan konflik agar tidak menimpa data.
+Edit `config.js`: isi `owners`/`rowners` dengan nomor internasional milik Anda (string digit, tanpa +). Login default pairing; nomor kosong diminta lewat terminal atau isi `login.phoneNumber`. Kode custom opsional tepat 8 karakter huruf/angka. QR: `login.method: 'qr'` atau `node index.js --qr`. Tidak ada nomor/token bawaan dan tidak memakai .env. Nama bot, banner, menu, dan watermark/footer konsisten HATSUNE MIKU MD.
 
-Perilaku command tetap: `.menu`, `.menu <tag>`, `.menu all`, dan `.setmenu 1|2|3` khusus owner. Gaya tersimpan per akun bot dan dimuat kembali setelah restart: 1 tombol, 2 preview thumbnail besar, 3 list kategori. Media/tombol gagal memakai fallback teks. Template tampilan, `menuLink`, dan `menuFooter` ada di config; tidak ada tautan promosi bawaan. Nama aset `ryo.jpg` dipertahankan untuk kompatibilitas. Path gambar/audio sekarang `src/assets/media/`. Audio tidak dikirim otomatis.
+Data aktif: `json/database.json`, `sessions/`, `tmp/`. DB disimpan berkala dan saat berhenti. Untuk upgrade dari layout sebelumnya, startup memindahkan data `src/data/` dan database legacy di root ke lokasi baru jika belum ada tujuan. Dua sumber database atau sumber/tujuan yang sama-sama ada ditolak sebelum ada file dipindahkan. Sesi dan DB tidak ditimpa. Jalankan hanya satu proses per sesi.
 
-Plugin lokal tepercaya: satu file .js per fitur di `src/plugins/`, default export `handler(m, ctx)`, metadata `help[]`, `tags[]`, `command` (string/RegExp/array), opsional `customPrefix`, hook `all`/`before`, dan flag `owner`, `rowner`, `mods`, `premium`, `group`, `private`, `admin`, `botAdmin`, `limit`, `register`, `disabled`. Loader mendeteksi tambah/ubah/hapus tanpa restart; plugin rusak dinonaktifkan sendiri. Kategori menu berasal dari tags plugin aktif. Perubahan config/helper memerlukan restart.
+Command tetap `.menu`, `.menu <tag>`, `.menu all`, dan `.setmenu 1|2|3` khusus owner. Gaya tersimpan per akun bot dan bertahan setelah restart: 1 tombol, 2 preview thumbnail besar, 3 daftar kategori. Gagal mengirim tombol/media beralih ke teks. Template tampilan, `menuLink`, dan `menuFooter` dari config; tanpa tautan promo bawaan. Nama aset kompatibilitas `media/ryo.jpg` dan `media/tes.mp3` dipertahankan; audio tidak dikirim otomatis.
 
-Prefix tetap mendukung string, array, regex, atau string kosong. Mode self hanya mengizinkan owner dari akun terpisah; pesan bot sendiri selalu diabaikan. Ban diblokir diam-diam, mute grup mengizinkan owner/admin, LID hanya diberi hak owner jika pemetaannya diketahui. `limit: true` berbiaya 1; angka berarti biaya custom. Owner/premium bebas biaya; biaya dikembalikan bila handler gagal dan XP hanya bertambah setelah sukses. Teks perintah tetap ASCII agar bisa disalin; small caps digunakan untuk judul/label.
+Kontrak plugin tetap: default export `handler(m, ctx)`, `help[]`, `tags[]`, `command` (string/RegExp/array), opsional `customPrefix`, hook `all`/`before`, flag `owner`, `rowner`, `mods`, `premium`, `group`, `private`, `admin`, `botAdmin`, `limit`, `register`, `disabled`. Plugin bawaan berada di kategori sesuai tags. Menu mengambil kategori dari tags aktif. Template disabled tidak tampil. Plugin rusak terisolasi; perubahan helper/config memerlukan restart.
 
-Catatan lingkungan dan batas verifikasi:
-- Referensi tidak ada saat pengerjaan. Lokasi referensi di luar proyek adalah `../ref/`; tidak ada aturan ignore ref di proyek ini. Media asli belum tersedia, sehingga tidak dibuat berkas gambar/audio palsu.
-- Website lama dan README website dipertahankan di direktori induk, di luar proyek bot.
-- Riwayat commit dipertahankan dalam `.git/` normal di root proyek; gunakan perintah Git biasa.
-- Dependensi tetap delapan paket semula; tidak ada tambahan atau perubahan fitur.
-- Instalasi sebelumnya terhalang DNS registry (`EAI_AGAIN`). Pairing/QR serta rendering WhatsApp nyata memerlukan instalasi dependensi dan akses jaringan. Tes socket/transport serta wrapper database memakai dependency injection dan tidak menggantikan uji Baileys/lowdb nyata.
-- Tidak ada AI, downloader, sticker, game, RPG, registrasi, command premium/ban, atau reset limit terjadwal. Flag dan skema disediakan untuk pengembangan berikutnya. Auth multi-file adalah penyimpanan starter lokal.
-- Cache ESM versi plugin lama bertahan sampai proses direstart. List menampilkan maksimal 10 baris; kategori lain tetap bisa dipanggil lewat teks menu.
+Prefix mendukung string, array, regex, atau string kosong. Self hanya mengizinkan owner dari akun terpisah; pesan bot sendiri diabaikan. Ban diblokir diam-diam, mute grup tetap mengizinkan owner/admin. Hak berbasis LID hanya diberikan jika identitas/pemetaan diketahui. `limit: true` berbiaya 1, angka berarti biaya custom, owner/premium bebas biaya. Biaya dikembalikan saat handler gagal dan XP hanya bertambah setelah sukses. Small caps hanya untuk label, command tetap bisa disalin.
 
-Jangan commit nomor/token pribadi. Seluruh `src/data/`, node_modules, dan .env diabaikan Git.
+Docker opsional:
+
+```sh
+docker compose build
+docker compose run --rm bot
+# Setelah pairing selesai: Ctrl+C, lalu
+docker compose up -d
+docker compose logs -f bot
+```
+
+Compose memasang `config.js` read-only. File config pribadi, sesi, database, dan tmp tidak dimasukkan ke image. Data Docker memakai named volumes yang terpisah dari folder lokal; migrasi dari proses non-Docker memerlukan penyalinan backup DB/sesi ke volumes lebih dahulu. Jangan menjalankan dua proses dengan sesi yang sama. Untuk Docker tanpa Compose, config juga wajib di-bind-mount ke `/app/config.js`. Menghapus container tidak dimaksudkan menghapus volumes; jangan gunakan `down -v` jika ingin mempertahankan sesi.
+
+Batas verifikasi:
+- `./ref` dan `../ref` tidak tersedia. Layout target menjadi acuan. Tidak ada main obfuscated yang dibaca atau disalin. Media asli belum tersedia, sehingga gambar/audio palsu tidak dibuat. Website lama tetap di direktori induk, di luar bot.
+- Dependensi tetap delapan paket semula, tanpa tambahan fitur AI/downloader/sticker/game/RPG atau kategori lain. Tidak ada command registrasi, premium/ban, atau reset limit terjadwal.
+- Instalasi sebelumnya terhalang DNS registry (`EAI_AGAIN`). Pairing/QR dan pengiriman WhatsApp nyata perlu akses jaringan dan dependensi terpasang. Tes memakai socket/transport serta driver DB yang diinjeksi; tidak menggantikan uji Baileys/lowdb nyata. Status pemeriksaan terbaru dilaporkan saat penyerahan.
+- Cache ESM versi plugin lama bertahan sampai proses direstart. List menampilkan maksimal 10 baris; kategori lain tetap bisa dipanggil lewat teks. Auth multi-file ditujukan untuk starter lokal.
+
+Jangan commit konfigurasi pribadi, sesi, database, atau token. Data runtime dan .env diabaikan Git.

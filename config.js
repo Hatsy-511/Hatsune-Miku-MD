@@ -16,8 +16,8 @@ export default {
   menuStyle: 1,
   menuLink: '',
   menuFooter: 'HATSUNE MIKU MD',
-  menuThumbnail: 'src/assets/media/ryo.jpg',
-  menuAudio: 'src/assets/media/tes.mp3',
+  menuThumbnail: 'media/ryo.jpg',
+  menuAudio: 'media/tes.mp3',
   menu: {
     dmenut: '╭──〔 %category 〕', dmenub: '│ %command %flags', dmenuf: '╰────────────',
     cmenut: '╭──〔 %category 〕', cmenub: '│ %command %flags', cmenuf: '╰────────────',

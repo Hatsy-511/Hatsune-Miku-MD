@@ -1,0 +1,15 @@
+.git
+node_modules
+lib/testing
+sessions
+tmp
+json/database.json
+json/database.json.*
+database.json
+src/data
+.env
+.env.*
+config.js
+config.local.js
+ref
+*.log

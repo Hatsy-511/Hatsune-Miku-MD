@@ -1,0 +1,19 @@
+services:
+  bot:
+    build: .
+    image: hatsune-miku-md:local
+    init: true
+    restart: "on-failure:5"
+    stdin_open: true
+    tty: true
+    stop_grace_period: 15s
+    volumes:
+      - ./config.js:/app/config.js:ro
+      - bot-json:/app/json
+      - bot-sessions:/app/sessions
+      - bot-tmp:/app/tmp
+
+volumes:
+  bot-json:
+  bot-sessions:
+  bot-tmp:

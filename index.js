@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import config from './config.js';
 
-export const mainModuleURL = new URL('./src/core/main.js', import.meta.url);
+export const mainModuleURL = new URL('./main.js', import.meta.url);
 
 export function restartDelay(attempt) {
   return Math.min(30000, 3000 * 2 ** Math.min(Math.max(0, attempt), 4));
