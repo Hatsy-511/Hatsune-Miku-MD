@@ -1,37 +1,52 @@
-# RYO YAMADA MD
+# HATSUNE MIKU MD
 
-Core WhatsApp multi-device + menu saja. Node.js >=20, ESM.
+Core WhatsApp multi-device dan sistem menu, Node.js >=20, ESM. Entry point hanya `index.js`; pengaturan yang sering diedit tetap di `config.js`.
+
+```text
+hatsune-miku-md/
+├── index.js
+├── config.js
+├── package.json
+├── README.md
+├── .gitignore
+└── src/
+    ├── core/       main.js, handler.js
+    ├── lib/        simple.js, database.js, MessageBuilder.js, levelling.js, print.js, store.js
+    ├── plugins/    27 kategori; hanya menu, setmenu, dan template disabled yang berisi kode
+    ├── assets/
+    │   └── media/  ryo.jpg dan tes.mp3 bila referensinya tersedia
+    ├── data/       database.json, sessions/, tmp/ (diabaikan Git)
+    ├── scripts/    pemeriksa sintaks dan runner tes
+    └── test/       tes core, loader, menu, dan relokasi path
+```
+
+Dari root proyek `hatsune-miku-md/`:
 
 ```sh
 npm install
 node index.js
-```
-
-Edit `config.js`: isi `owners`/`rowners` dengan nomor internasional milik Anda (string digit, tanpa +). Login default pairing; kosongkan nomor agar diminta lewat terminal atau isi `login.phoneNumber`. Kode custom opsional tepat 8 karakter huruf/angka. Pilih `login.method: 'qr'` atau jalankan `node index.js --qr` untuk QR. Tidak ada nomor/token bawaan. Konfigurasi tidak memakai `.env`.
-
-Sesi di `sessions/`, DB di `database.json`, disimpan berkala dan saat berhenti. Satu proses per folder sesi. `.setmenu 1|2|3` khusus owner menyimpan gaya menu per akun bot. `.menu`, `.menu <tag>`, `.menu all`. `config.public: false` berarti hanya owner dari akun terpisah; pesan bot sendiri selalu diabaikan.
-
-Plugin adalah kode lokal tepercaya. Tambahkan satu `.js` per fitur dengan default export handler; kategori menu mengikuti `handler.tags`. Loader memantau tambah/ubah/hapus tanpa restart. Plugin rusak dinonaktifkan tanpa menjatuhkan bot. Perubahan helper/config memerlukan restart. Template dinonaktifkan.
-
-Kontrak plugin: `handler(m, ctx)` dengan `help[]`, `tags[]`, `command` (string/RegExp/array), opsional `customPrefix`, hook `all`/`before`, serta flag `owner`, `rowner`, `mods`, `premium`, `group`, `private`, `admin`, `botAdmin`, `limit`, `register`, `disabled`. `before` yang mengembalikan true melewati plugin itu. `limit: true` berbiaya 1; angka berarti biaya custom. Owner/premium bebas biaya. Ban diblokir diam-diam; mute grup tetap mengizinkan owner/admin. `rowners` berbeda dari owner biasa. LID tanpa pemetaan PN tidak dianggap sebagai nomor owner secara spekulatif.
-
-Prefix dapat berupa `'.'`, `['.', '!']`, `/^[.!]/`, atau `''`. Teks perintah tetap ASCII agar bisa disalin; small caps dipakai untuk judul/label. `menu` memuat kategori dari tags, bukan folder kosong. Gaya 1: quick reply; gaya 2: preview gambar besar; gaya 3: list (maksimal 10 baris, kategori lain tetap ada pada teks). Semua template `dmenut/dmenub/dmenuf/cmenut/cmenub/cmenuf/categoryLine` dan link/footer ada di config. Tanpa ref, tampilan persis bot lama tidak bisa dibandingkan.
-
-## Asumsi dan batas verifikasi
-
-- `./ref` tidak tersedia. Tidak ada `ref/main.js` dibaca/disalin. `media/ryo.jpg` dan `media/tes.mp3` belum dapat disalin; tersedia fallback teks. Taruh media asli pada nama tersebut saat tersedia. Audio tidak dikirim otomatis.
-- Website lama dipertahankan; README lamanya menjadi `README.website.md`.
-- `.git` bawaan lingkungan read-only dan bukan repo valid. Commit tahap disimpan di `.ryo-git`; lihat melalui `git --git-dir=.ryo-git --work-tree=. log`. Author RYO Builder adalah identitas otomasi lokal.
-- Hanya delapan dependensi yang diminta. Menggunakan upstream `baileys@7.0.0-rc14`, bukan fork AIRich.
-- UI tombol/thumbnail perlu diuji di WhatsApp. `menuLink` kosong berarti tanpa tautan promosi.
-- Tidak ada AI, downloader, sticker, game, RPG, registrasi, pengaturan premium/ban, atau reset limit terjadwal. Flag/skema disediakan untuk plugin berikutnya. Limit dikembalikan jika handler gagal; XP hanya bertambah setelah sukses.
-- Penyimpanan auth multi-file untuk starter lokal, bukan deployment skala besar.
-- `npm install` telah dicoba tetapi DNS registry gagal (`EAI_AGAIN`). `node index.js` berhenti dengan pesan dependensi belum tersedia (kode 78), jadi pairing/QR dan pengiriman WhatsApp nyata belum terverifikasi. Tes lokal memakai socket/transport dan driver DB tiruan; tes tersebut tidak menggantikan instalasi lowdb/Baileys nyata.
-- `scripts/` dan `test/` adalah tooling pemeriksaan tanpa dependensi tambahan. Poll plugin hanya mengimpor ulang file yang berubah; cache modul ESM lama bertahan sampai restart proses.
-
-```sh
+# alternatif: npm start
 npm run check
 npm test
 ```
 
-Jangan commit nomor/token pribadi. `ref`, sesi, database, tmp, `.env`, dan node_modules diabaikan Git.
+Edit `config.js`: isi `owners`/`rowners` dengan nomor internasional milik Anda (string digit, tanpa +). Login default pairing; nomor kosong diminta lewat terminal atau isi `login.phoneNumber`. Kode custom opsional tepat 8 karakter huruf/angka. Untuk QR gunakan `login.method: 'qr'` atau `node index.js --qr`. Tidak ada nomor/token bawaan dan tidak memakai .env. Banner, judul menu, dan watermark/footer memakai HATSUNE MIKU MD.
+
+Plugin dan data dicari berdasarkan lokasi file proyek, bukan current working directory. Sesi di `src/data/sessions/`, DB di `src/data/database.json`, dan berkas sementara di `src/data/tmp/`. DB disimpan berkala dan saat berhenti. Hanya satu proses boleh memakai satu folder sesi. Pada upgrade di tempat, data legacy di root (`database.json`, `sessions/`, `tmp/`) dipindahkan otomatis saat startup jika tujuan belum ada. Jika sumber dan tujuan sama-sama ada, startup dihentikan dengan pesan konflik agar tidak menimpa data.
+
+Perilaku command tetap: `.menu`, `.menu <tag>`, `.menu all`, dan `.setmenu 1|2|3` khusus owner. Gaya tersimpan per akun bot dan dimuat kembali setelah restart: 1 tombol, 2 preview thumbnail besar, 3 list kategori. Media/tombol gagal memakai fallback teks. Template tampilan, `menuLink`, dan `menuFooter` ada di config; tidak ada tautan promosi bawaan. Nama aset `ryo.jpg` dipertahankan untuk kompatibilitas. Path gambar/audio sekarang `src/assets/media/`. Audio tidak dikirim otomatis.
+
+Plugin lokal tepercaya: satu file .js per fitur di `src/plugins/`, default export `handler(m, ctx)`, metadata `help[]`, `tags[]`, `command` (string/RegExp/array), opsional `customPrefix`, hook `all`/`before`, dan flag `owner`, `rowner`, `mods`, `premium`, `group`, `private`, `admin`, `botAdmin`, `limit`, `register`, `disabled`. Loader mendeteksi tambah/ubah/hapus tanpa restart; plugin rusak dinonaktifkan sendiri. Kategori menu berasal dari tags plugin aktif. Perubahan config/helper memerlukan restart.
+
+Prefix tetap mendukung string, array, regex, atau string kosong. Mode self hanya mengizinkan owner dari akun terpisah; pesan bot sendiri selalu diabaikan. Ban diblokir diam-diam, mute grup mengizinkan owner/admin, LID hanya diberi hak owner jika pemetaannya diketahui. `limit: true` berbiaya 1; angka berarti biaya custom. Owner/premium bebas biaya; biaya dikembalikan bila handler gagal dan XP hanya bertambah setelah sukses. Teks perintah tetap ASCII agar bisa disalin; small caps digunakan untuk judul/label.
+
+Catatan lingkungan dan batas verifikasi:
+- Referensi tidak ada saat pengerjaan. Lokasi referensi di luar proyek adalah `../ref/`; tidak ada aturan ignore ref di proyek ini. Media asli belum tersedia, sehingga tidak dibuat berkas gambar/audio palsu.
+- Website lama dan README website dipertahankan di direktori induk, di luar proyek bot.
+- Riwayat commit dipertahankan dalam `.git/` normal di root proyek; gunakan perintah Git biasa.
+- Dependensi tetap delapan paket semula; tidak ada tambahan atau perubahan fitur.
+- Instalasi sebelumnya terhalang DNS registry (`EAI_AGAIN`). Pairing/QR serta rendering WhatsApp nyata memerlukan instalasi dependensi dan akses jaringan. Tes socket/transport serta wrapper database memakai dependency injection dan tidak menggantikan uji Baileys/lowdb nyata.
+- Tidak ada AI, downloader, sticker, game, RPG, registrasi, command premium/ban, atau reset limit terjadwal. Flag dan skema disediakan untuk pengembangan berikutnya. Auth multi-file adalah penyimpanan starter lokal.
+- Cache ESM versi plugin lama bertahan sampai proses direstart. List menampilkan maksimal 10 baris; kategori lain tetap bisa dipanggil lewat teks menu.
+
+Jangan commit nomor/token pribadi. Seluruh `src/data/`, node_modules, dan .env diabaikan Git.

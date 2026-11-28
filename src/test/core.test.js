@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import configTemplate from '../config.js';
-import { restartDelay } from '../index.js';
-import { loginOptions, createLoginHandler } from '../main.js';
-import { matchPrefix, matchCommand, createHandler, defaultDfail } from '../handler.js';
+import configTemplate from '../../config.js';
+import { restartDelay } from '../../index.js';
+import { loginOptions, createLoginHandler } from '../core/main.js';
+import { matchPrefix, matchCommand, createHandler, defaultDfail } from '../core/handler.js';
 import { extendSocket, serialize, messageText, decodeJid } from '../lib/simple.js';
 import { createStore } from '../lib/store.js';
 import { normalizeData, ensureUser } from '../lib/database.js';

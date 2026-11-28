@@ -1,14 +1,48 @@
-import { readdir, stat, mkdir, rm } from 'node:fs/promises';
+import { readdir, stat, mkdir, rm, rename } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import config from './config.js';
-import { loadDatabase, ensureSettings } from './lib/database.js';
-import { extendSocket } from './lib/simple.js';
-import { createStore } from './lib/store.js';
+import config from '../../config.js';
+import { loadDatabase, ensureSettings } from '../lib/database.js';
+import { extendSocket } from '../lib/simple.js';
+import { createStore } from '../lib/store.js';
 import { createHandler, defaultDfail } from './handler.js';
 
-const root = fileURLToPath(new URL('./', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
+
+function projectPaths(projectRoot) {
+  const data = path.join(projectRoot, 'src', 'data');
+  return {
+    root: projectRoot, data,
+    plugins: path.join(projectRoot, 'src', 'plugins'),
+    sessions: path.join(data, 'sessions'), tmp: path.join(data, 'tmp'),
+    database: path.join(data, 'database.json'),
+  };
+}
+
+export const runtimePaths = Object.freeze(projectPaths(root));
+
+async function exists(filename) {
+  try { await stat(filename); return true; }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+
+export async function prepareDataDirectories(projectRoot = root) {
+  const paths = projectPaths(projectRoot);
+  await mkdir(paths.data, { recursive: true, mode: 0o700 });
+  const moves = [];
+  for (const [legacy, destination] of [['database.json', paths.database], ['sessions', paths.sessions], ['tmp', paths.tmp]]) {
+    const source = path.join(projectRoot, legacy);
+    if (!await exists(source)) continue;
+    if (await exists(destination)) throw new Error(`Data lama dan baru sama-sama ada: ${legacy}. Gabungkan secara manual sebelum menjalankan bot.`);
+    moves.push([source, destination]);
+  }
+  // Semua konflik diperiksa dahulu; database/sesi baru tidak boleh tertimpa.
+  for (const [source, destination] of moves) await rename(source, destination);
+  await mkdir(paths.sessions, { recursive: true, mode: 0o700 });
+  await mkdir(paths.tmp, { recursive: true });
+  return paths;
+}
 
 async function pluginFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -138,9 +172,8 @@ export async function start() {
     }
   }
   const login = loginOptions(config.login, options);
-  const sessions = path.join(root, 'sessions');
-  await mkdir(sessions, { recursive: true, mode: 0o700 });
-  await mkdir(path.join(root, 'tmp'), { recursive: true });
+  const paths = await prepareDataDirectories();
+  const sessions = paths.sessions;
   const { state, saveCreds } = await baileys.useMultiFileAuthState(sessions);
   if (!state.creds.registered && login.method === 'pairing' && !login.phoneNumber) {
     if (!process.stdin.isTTY) throw new Error('Isi config.login.phoneNumber atau jalankan melalui terminal interaktif.');
@@ -149,8 +182,8 @@ export async function start() {
     finally { terminal.close(); }
     if (!/^[1-9]\d{6,14}$/.test(login.phoneNumber)) throw new Error('Nomor pairing tidak valid; gunakan format internasional tanpa awalan 0.');
   }
-  const db = await loadDatabase(path.join(root, 'database.json'), config, logger);
-  const registry = new PluginLoader(path.join(root, 'plugins'), { logger, interval: config.plugins.pollIntervalMs });
+  const db = await loadDatabase(paths.database, config, logger);
+  const registry = new PluginLoader(paths.plugins, { logger, interval: config.plugins.pollIntervalMs });
   const store = createStore();
   global.db = db;
   global.config = config;

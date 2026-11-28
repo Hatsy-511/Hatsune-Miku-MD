@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Button, ButtonV2 } from '../../lib/MessageBuilder.js';
 import { xpRange } from '../../lib/levelling.js';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 const alphabet = 'abcdefghijklmnopqrstuvwxyz';
 const caps = Array.from('ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ');
 export const smallCaps = (value) => String(value).replace(/[a-z]/gi, (letter) => caps[alphabet.indexOf(letter.toLowerCase())]);

@@ -1,5 +1,5 @@
 export default {
-  name: 'RYO YAMADA MD',
+  name: 'HATSUNE MIKU MD',
   owners: [],
   rowners: [],
   mods: [],
@@ -15,12 +15,12 @@ export default {
   levelMultiplier: 100,
   menuStyle: 1,
   menuLink: '',
-  menuFooter: 'RYO YAMADA MD',
-  menuThumbnail: 'media/ryo.jpg',
-  menuAudio: 'media/tes.mp3',
+  menuFooter: 'HATSUNE MIKU MD',
+  menuThumbnail: 'src/assets/media/ryo.jpg',
+  menuAudio: 'src/assets/media/tes.mp3',
   menu: {
     dmenut: '╭──〔 %category 〕', dmenub: '│ %command %flags', dmenuf: '╰────────────',
     cmenut: '╭──〔 %category 〕', cmenub: '│ %command %flags', cmenuf: '╰────────────',
-    categoryLine: '│ %prefixmenu %tag', title: 'RYO YAMADA MD', smallCaps: true,
+    categoryLine: '│ %prefixmenu %tag', title: 'HATSUNE MIKU MD', smallCaps: true,
   },
 };

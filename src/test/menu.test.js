@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import configTemplate from '../config.js';
+import configTemplate from '../../config.js';
 import menu, { collectCategories, buildMenu, smallCaps } from '../plugins/main/menu.js';
 import setmenu from '../plugins/owner/setmenu.js';
 import example from '../plugins/main/_example.js';
@@ -103,7 +103,7 @@ test('ketiga gaya menu memilih transport yang benar dan fallback ketika gagal', 
 });
 
 test('setmenu 1/2/3 tersimpan dan dipakai sesudah database dimuat ulang', async (context) => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'ryo-db-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'hatsune-miku-db-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
   const filename = path.join(directory, 'database.json');
   const config = structuredClone(configTemplate);

@@ -1,19 +1,23 @@
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import config from './config.js';
+
+export const mainModuleURL = new URL('./src/core/main.js', import.meta.url);
 
 export function restartDelay(attempt) {
   return Math.min(30000, 3000 * 2 ** Math.min(Math.max(0, attempt), 4));
 }
 
 export function launch() {
+  console.log(`[${config.name}] Memulai launcher.`);
   let child, timer, stableTimer, killTimer;
   let stopping = false;
   let reset = false;
   let attempts = 0;
   function start() {
     reset = false;
-    child = fork(fileURLToPath(new URL('./main.js', import.meta.url)), process.argv.slice(2), {
+    child = fork(fileURLToPath(mainModuleURL), process.argv.slice(2), {
       stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
     });
     child.on('message', (message) => {

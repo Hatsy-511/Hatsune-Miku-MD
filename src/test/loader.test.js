@@ -4,14 +4,14 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { PluginLoader } from '../main.js';
+import { PluginLoader } from '../core/main.js';
 import { collectCategories } from '../plugins/main/menu.js';
 
 const logger = { info() {}, error() {} };
 const source = (tag, marker = '') => `const handler = async () => '${marker}'; handler.tags = ['${tag}']; handler.help = ['uji']; handler.command = /^uji$/; export default handler;`;
 
 async function temporary(context) {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'ryo-loader-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'hatsune-miku-loader-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
   await writeFile(path.join(directory, 'package.json'), '{"type":"module"}');
   return directory;

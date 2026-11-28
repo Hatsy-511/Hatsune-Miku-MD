@@ -1,7 +1,7 @@
-import { serialize, decodeJid } from './lib/simple.js';
-import { ensureUser, ensureChat, ensureSettings } from './lib/database.js';
-import { levelFromExp, roleForLevel } from './lib/levelling.js';
-import { printMessage } from './lib/print.js';
+import { serialize, decodeJid } from '../lib/simple.js';
+import { ensureUser, ensureChat, ensureSettings } from '../lib/database.js';
+import { levelFromExp, roleForLevel } from '../lib/levelling.js';
+import { printMessage } from '../lib/print.js';
 
 export function matchPrefix(text, pattern) {
   if (Array.isArray(pattern)) {
