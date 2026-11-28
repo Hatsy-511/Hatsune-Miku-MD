@@ -32,7 +32,7 @@ npm test
 
 `index.js` menampilkan banner HATSUNE MIKU MD lalu mem-fork `./main.js`. Path plugin, media, dan data ditentukan berdasarkan lokasi proyek, bukan current working directory. Loader memindai `plugins/**/*.js` dan mendeteksi tambah/ubah/hapus tanpa restart. `handler.js` mempertahankan pipeline izin, LID, self/public, ban, mute, limit, dan XP.
 
-Edit `config.js`: isi `owners`/`rowners` dengan nomor internasional milik Anda (string digit, tanpa +). Login default pairing; nomor kosong diminta lewat terminal atau isi `login.phoneNumber`. Kode custom opsional tepat 8 karakter huruf/angka. QR: `login.method: 'qr'` atau `node index.js --qr`. Tidak ada nomor/token bawaan dan tidak memakai .env. Nama bot, banner, menu, dan watermark/footer konsisten HATSUNE MIKU MD.
+Atur `OWNER_NUMBER` dan `BOT_NUMBER` di `.env`; `.env.example` menyediakan placeholder. `OWNER_NUMBER` menjadi owner utama, sedangkan `BOT_NUMBER` hanya dipakai untuk pairing. Jika `BOT_NUMBER` kosong, nomor diminta lewat terminal. Kode custom opsional tepat 8 karakter huruf/angka. QR: `login.method: 'qr'` atau `node index.js --qr`. Tidak ada nomor/token bawaan di kode. Nama bot, banner, menu, dan watermark/footer konsisten HATSUNE MIKU MD.
 
 Data aktif: `json/database.json`, `sessions/`, `tmp/`. DB disimpan berkala dan saat berhenti. Untuk upgrade dari layout sebelumnya, startup memindahkan data `src/data/` dan database legacy di root ke lokasi baru jika belum ada tujuan. Dua sumber database atau sumber/tujuan yang sama-sama ada ditolak sebelum ada file dipindahkan. Sesi dan DB tidak ditimpa. Jalankan hanya satu proses per sesi.
 

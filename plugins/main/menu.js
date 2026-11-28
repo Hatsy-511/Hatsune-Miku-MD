@@ -26,7 +26,8 @@ export function collectCategories(plugins) {
 export function buildMenu(message, context) {
   const { config, user, usedPrefix, isPrems, formatDate, plugins } = context;
   const selected = context.text.trim().toLowerCase();
-  const categories = collectCategories(plugins);
+  const allCategories = collectCategories(plugins);
+  const categories = new Map([...allCategories].filter(([tag]) => tag !== 'owner' || context.isOwner === true));
   const heading = (value) => config.menu.smallCaps ? smallCaps(value) : String(value);
   const range = xpRange(user.level, config.levelMultiplier);
   const lines = [
@@ -73,26 +74,54 @@ async function thumbnail(config) {
 async function handler(message, context) {
   const { conn, config, settings, usedPrefix, logger } = context;
   const builders = context.menuBuilders || { Button, ButtonV2 };
+  const selected = context.text.trim().toLowerCase();
+  if (selected === 'owner' && !context.isOwner) {
+    await (context.dfail || ((flag, target) => target.reply('Perintah ini khusus owner bot.')))('owner', message, conn);
+    return;
+  }
   const menu = buildMenu(message, context);
   if (Array.from(menu.text).length > 6000) return plainReply(message, menu.text);
   // Semua gaya memakai caption dan kategori yang sama agar fallback tidak kehilangan isi.
   try {
     if (settings.menuStyle === 1) {
-      await new builders.Button(conn).setBody(menu.text).setFooter(config.menuFooter)
-        .addReply('Semua menu', `${usedPrefix}menu all`).addReply('Menu utama', `${usedPrefix}menu`)
-        .send(message.chat, { quoted: message });
+      if (!selected) {
+        const rows = [...menu.categories.keys()].map((tag) => ({ title: smallCaps(tag), id: `${usedPrefix}menu ${tag}` }));
+        rows.push({ title: 'Semua menu', id: `${usedPrefix}menu all` });
+        await new builders.ButtonV2(conn).setBody(menu.text).setFooter(config.menuFooter).setTitle('Pilih Kategori')
+          .addSection('Kategori aktif', rows).addReply('Semua menu', `${usedPrefix}menu all`)
+          .send(message.chat, { quoted: message });
+      } else {
+        await new builders.Button(conn).setBody(menu.text).setFooter(config.menuFooter)
+          .addReply('Kembali ke menu utama', `${usedPrefix}menu`)
+          .addReply('Pilih kategori lain', `${usedPrefix}menu`)
+          .send(message.chat, { quoted: message });
+      }
     } else if (settings.menuStyle === 2) {
+      if (selected) {
+        await new builders.Button(conn).setBody(menu.text).setFooter(config.menuFooter)
+          .addReply('Kembali ke menu utama', `${usedPrefix}menu`)
+          .addReply('Pilih kategori lain', `${usedPrefix}menu`)
+          .send(message.chat, { quoted: message });
+        return;
+      }
       const preview = { title: config.name, body: config.menuFooter, thumbnail: await (context.loadThumbnail || thumbnail)(config), mediaType: 1, renderLargerThumbnail: true };
       if (config.menuLink) preview.sourceUrl = config.menuLink;
       await conn.sendMessage(message.chat, { text: menu.text, contextInfo: { externalAdReply: preview } }, { quoted: message });
     } else {
-      const rows = [{ title: 'Semua menu', id: `${usedPrefix}menu all` },
-        ...[...menu.categories.keys()].slice(0, 9).map((tag) => ({ title: smallCaps(tag), id: `${usedPrefix}menu ${tag}` }))];
-      await new builders.ButtonV2(conn).setBody(menu.text).setFooter(config.menuFooter).setTitle('Kategori menu')
+      if (selected) {
+        await new builders.Button(conn).setBody(menu.text).setFooter(config.menuFooter)
+          .addReply('Kembali ke menu utama', `${usedPrefix}menu`)
+          .addReply('Pilih kategori lain', `${usedPrefix}menu`)
+          .send(message.chat, { quoted: message });
+        return;
+      }
+      const rows = [...menu.categories.keys()].slice(0, 9).map((tag) => ({ title: smallCaps(tag), id: `${usedPrefix}menu ${tag}` }));
+      rows.push({ title: 'Semua menu', id: `${usedPrefix}menu all` });
+      await new builders.ButtonV2(conn).setBody(menu.text).setFooter(config.menuFooter).setTitle('Pilih Kategori')
         .addSection('Menu aktif', rows).send(message.chat, { quoted: message });
     }
   } catch (error) {
-    logger.warn({ message: error.message, style: settings.menuStyle }, 'Menu media/tombol gagal; beralih ke teks.');
+    logger.warn('plugin', 'Menu media/tombol gagal; beralih ke teks.', error);
     await plainReply(message, menu.text);
   }
 }

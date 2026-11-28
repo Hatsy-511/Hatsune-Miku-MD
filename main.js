@@ -7,6 +7,7 @@ import { loadDatabase, ensureSettings } from './lib/database.js';
 import { extendSocket } from './lib/simple.js';
 import { createStore } from './lib/store.js';
 import { createHandler, defaultDfail } from './handler.js';
+import { log } from './lib/print.js';
 
 const root = fileURLToPath(new URL('./', import.meta.url));
 
@@ -63,7 +64,7 @@ async function pluginFiles(directory) {
 }
 
 export class PluginLoader {
-  constructor(directory, { logger = console, interval = 1200 } = {}) {
+  constructor(directory, { logger = log, interval = 1200 } = {}) {
     this.directory = directory;
     this.logger = logger;
     this.interval = interval;
@@ -72,6 +73,7 @@ export class PluginLoader {
     this.pending = Promise.resolve();
     this.version = 0;
     this.closed = false;
+    this.initialized = false;
   }
   reload() {
     const operation = this.pending.then(() => this.scan());
@@ -80,6 +82,7 @@ export class PluginLoader {
   }
   async scan() {
     if (this.closed) return;
+    const initial = !this.initialized;
     const files = await pluginFiles(this.directory);
     const present = new Set(files.map((filename) => path.relative(this.directory, filename).split(path.sep).join('/')));
     for (const key of this.revisions.keys()) {
@@ -105,14 +108,16 @@ export class PluginLoader {
         if (plugin.customPrefix !== undefined && !this.validPattern(plugin.customPrefix)) throw new Error('customPrefix tidak valid.');
         for (const hook of ['before', 'all']) if (plugin[hook] !== undefined && typeof plugin[hook] !== 'function') throw new Error(`${hook} harus fungsi.`);
         this.plugins.set(key, plugin);
-        this.logger.info(`Plugin dimuat: ${key}${plugin.disabled ? ' (disabled)' : ''}`);
+        if (!initial) this.logger.info('plugin', `dimuat ulang ${key}`);
       } catch (error) {
         this.plugins.delete(key);
-        this.logger.error({ plugin: key, type: error.name, message: error.message }, 'Plugin dinonaktifkan; plugin lainnya tetap berjalan.');
+        this.logger.error('plugin', `${key}: ${error.message}`, error);
       }
     }
     this.plugins = new Map([...this.plugins].sort(([left], [right]) => left.localeCompare(right)));
     global.plugins = Object.fromEntries(this.plugins);
+    if (initial) this.logger.info('plugin', `dimuat ${this.plugins.size} plugin`);
+    this.initialized = true;
   }
   validPattern(pattern) {
     return typeof pattern === 'string' || pattern instanceof RegExp ||
@@ -126,7 +131,7 @@ export class PluginLoader {
       if (scanning || this.closed) return;
       scanning = true;
       try { await this.reload(); }
-      catch (error) { this.logger.error({ message: error.message }, 'Pemindaian plugin gagal.'); }
+      catch (error) { this.logger.error('plugin', `Pemindaian plugin gagal: ${error.message}`, error); }
       finally { scanning = false; }
     }, this.interval);
     return this;
@@ -163,18 +168,19 @@ export function createLoginHandler({ login, state, printQR, printPairing, onErro
 export async function start() {
   let modules;
   try {
-    modules = await Promise.all(['baileys', 'pino', 'chalk', 'yargs/yargs', 'moment-timezone', 'qrcode-terminal'].map((name) => import(name)));
+    modules = await Promise.all(['baileys', 'pino', 'yargs/yargs', 'moment-timezone', 'qrcode-terminal'].map((name) => import(name)));
   } catch (error) {
     throw new Error(`Dependensi belum tersedia atau tidak kompatibel. Jalankan npm install. Detail: ${error.message}`);
   }
-  const [baileys, pinoModule, chalkModule, yargsModule, momentModule, qrModule] = modules;
+  const [baileys, pinoModule, yargsModule, momentModule, qrModule] = modules;
   const options = yargsModule.default(process.argv.slice(2)).option('qr', { type: 'boolean' })
     .option('pairing', { type: 'boolean' }).conflicts('qr', 'pairing').strict().help().parse();
-  const logger = pinoModule.default({ level: config.logLevel });
+  const logger = log;
+  const baileysLogger = pinoModule.default({ level: config.debug ? 'warn' : 'silent' });
   if (![1, 2, 3].includes(config.menuStyle) || config.database.defaultLimit < 0 || config.database.saveIntervalMs < 1000 || config.plugins.pollIntervalMs < 100) {
     throw new Error('Pengaturan menuStyle, limit, atau interval tidak valid.');
   }
-  for (const field of ['owners', 'rowners', 'mods']) {
+  for (const field of ['owner', 'ownerLid', 'rowners', 'mods']) {
     if (!Array.isArray(config[field]) || config[field].some((value) => typeof value !== 'string' || !/^\d+(@s\.whatsapp\.net|@lid)?$/.test(value))) {
       throw new Error(`config.${field} harus array string nomor internasional atau JID.`);
     }
@@ -196,7 +202,7 @@ export async function start() {
   global.db = db;
   global.config = config;
   global.dfail = defaultDfail;
-  const handle = createHandler({ config, db, registry, store, logger, color: chalkModule.default.cyan,
+  const handle = createHandler({ config, db, registry, store, logger,
     formatDate: () => momentModule.default().tz(config.timezone).format('DD/MM/YYYY HH:mm:ss') });
   let conn, reconnectTimer;
   let stopping = false;
@@ -220,9 +226,9 @@ export async function start() {
   const handleLogin = createLoginHandler({
     login, state,
     printQR: (qr) => qrModule.default.generate(qr, { small: true }),
-    printPairing: (code) => console.log(chalkModule.default.green(`\nPAIRING CODE: ${code}\nBuka WhatsApp → Perangkat tertaut → Tautkan dengan nomor telepon.\n`)),
+    printPairing: (code) => log.pairing(code),
     onError: async (error) => {
-      logger.error({ message: error.message }, 'Pairing gagal. Periksa nomor, koneksi, dan kode custom; jalankan ulang untuk mencoba lagi.');
+      logger.error('pair', `Pairing gagal: ${error.message}`, error);
       await stop(78);
     },
   });
@@ -230,7 +236,7 @@ export async function start() {
   function connect() {
     if (stopping) return;
     const current = extendSocket(baileys.default({
-      auth: state, logger, browser: baileys.Browsers.ubuntu('Chrome'),
+      auth: state, logger: baileysLogger, browser: baileys.Browsers.ubuntu('Chrome'),
       markOnlineOnConnect: false, syncFullHistory: false,
       getMessage: async (key) => store.getMessage(key),
       cachedGroupMetadata: async (jid) => store.groupMetadata(current, jid),
@@ -241,8 +247,8 @@ export async function start() {
     current.ev.on('creds.update', () => {
       if (stopping) return;
       credentialsPending = credentialsPending.then(saveCreds).catch((error) => {
-        logger.error({ message: error.message }, 'Gagal menyimpan sesi.');
-        setImmediate(() => stop(78).catch(console.error));
+        logger.error('sys', 'Gagal menyimpan sesi.', error);
+        setImmediate(() => stop(78).catch((stopError) => logger.error('sys', 'Bot gagal berhenti.', stopError)));
       });
     });
     current.ev.on('group-participants.update', ({ id }) => store.invalidate(id));
@@ -254,7 +260,7 @@ export async function start() {
       if (current !== conn || stopping || type !== 'notify') return;
       for (const message of messages) {
         store.remember(message);
-        const task = handle(message, current).catch((error) => logger.error({ message: error.message }, 'Pipeline pesan gagal.'));
+        const task = handle(message, current).catch((error) => logger.error('sys', 'Pipeline pesan gagal.', error));
         running.add(task);
         task.finally(() => running.delete(task));
       }
@@ -270,29 +276,30 @@ export async function start() {
           store.link(current.user?.lid, current.user?.id);
           ensureSettings(db.data, await current.resolveJid(current.user.id), config);
           await db.write();
-          console.log(chalkModule.default.green(`${config.name} terhubung.`));
+          const number = String(current.user?.id || '').split('@')[0].split(':')[0] || 'unknown';
+          logger.ok('conn', `terhubung sebagai ${number}`);
           process.send?.('ready');
         }
         if (update.connection !== 'close') return;
         const status = update.lastDisconnect?.error?.output?.statusCode;
         const reason = baileys.DisconnectReason;
         if (status === reason.loggedOut) {
-          logger.warn('Akun logout; sesi dihapus. Jalankan ulang untuk login baru.');
+          logger.warn('conn', 'Akun logout; sesi dihapus. Jalankan ulang untuk login baru.');
           await stop(0, true);
           return;
         }
         if ([reason.badSession, reason.connectionReplaced, reason.forbidden, reason.multideviceMismatch].includes(status)) {
-          logger.error({ status }, 'Sesi ditolak atau dipakai proses lain. Bot dihentikan; periksa perangkat tertaut.');
+          logger.error('conn', `Sesi ditolak atau dipakai proses lain (status ${status}). Bot dihentikan.`);
           await stop(78);
           return;
         }
         const wait = status === reason.restartRequired ? 0 : Math.min(30000, 3000 * 2 ** Math.min(reconnectAttempt++, 4));
-        logger.info({ status, wait }, 'Menjadwalkan koneksi ulang.');
+        logger.info('conn', `koneksi ulang dalam ${wait / 1000} detik (status ${status ?? 'unknown'})`);
         clearTimeout(reconnectTimer);
         reconnectTimer = setTimeout(() => {
-          try { connect(); } catch (error) { logger.error({ message: error.message }, 'Koneksi ulang gagal.'); void stop(1); }
+          try { connect(); } catch (error) { logger.error('conn', 'Koneksi ulang gagal.', error); void stop(1); }
         }, wait);
-      })().catch((error) => { logger.error({ message: error.message }, 'Event koneksi gagal.'); void stop(1); });
+      })().catch((error) => { logger.error('conn', 'Event koneksi gagal.', error); void stop(1); });
     });
   }
   process.once('SIGINT', () => { void stop(); });
@@ -304,5 +311,5 @@ export async function start() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  start().catch((error) => { console.error(`Gagal memulai bot: ${error.message}`); process.exitCode = 78; });
+  start().catch((error) => { log.error('sys', `Gagal memulai bot: ${error.message}`, error); process.exitCode = 78; });
 }

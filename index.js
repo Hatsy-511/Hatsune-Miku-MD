@@ -2,6 +2,7 @@ import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import config from './config.js';
+import { log } from './lib/print.js';
 
 export const mainModuleURL = new URL('./main.js', import.meta.url);
 
@@ -10,7 +11,7 @@ export function restartDelay(attempt) {
 }
 
 export function launch() {
-  console.log(`[${config.name}] Memulai launcher.`);
+  log.info('sys', 'Memulai launcher.');
   let child, timer, stableTimer, killTimer;
   let stopping = false;
   let reset = false;
@@ -31,7 +32,7 @@ export function launch() {
         stableTimer = setTimeout(() => { attempts = 0; }, 60000);
       }
     });
-    child.on('error', (error) => console.error('Launcher gagal membuat proses:', error.message));
+    child.on('error', (error) => log.error('sys', `Launcher gagal membuat proses: ${error.message}`, error));
     child.once('exit', (code, signal) => {
       clearTimeout(stableTimer);
       clearTimeout(killTimer);
@@ -40,7 +41,7 @@ export function launch() {
         return;
       }
       const wait = restartDelay(attempts++);
-      console.error(`Proses berhenti (${signal || code}); mulai ulang dalam ${wait / 1000} detik.`);
+      log.warn('sys', `Proses berhenti (${signal || code}); mulai ulang dalam ${wait / 1000} detik.`);
       timer = setTimeout(start, wait);
     });
   }

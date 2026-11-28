@@ -49,14 +49,29 @@ function deniedFlag(plugin, context) {
 }
 
 function configuredJids(values) {
-  return values.map((value) => value.includes('@') ? decodeJid(value) : `${value}@s.whatsapp.net`);
+  return (Array.isArray(values) ? values : []).map((value) => {
+    const id = String(value).trim().replace(/^\+/, '');
+    return id.includes('@') ? decodeJid(id) : `${id}@s.whatsapp.net`;
+  }).filter((value) => value !== '@s.whatsapp.net');
+}
+
+async function knownIds(values, conn) {
+  const result = new Set();
+  for (const value of values.filter(Boolean)) {
+    const id = decodeJid(value);
+    result.add(id);
+    if (id.endsWith('@lid')) {
+      try { result.add(decodeJid(await conn.resolveJid(id))); } catch {}
+    }
+  }
+  return result;
 }
 
 export function createHandler(runtime) {
   const seen = new Set();
   return async function handle(raw, conn) {
-    // Tolak pesan bot dan broadcast sebelum menjalankan hook plugin apa pun.
-    if (!raw.message || raw.key?.fromMe || !raw.key?.remoteJid || !raw.key?.id) return;
+    // Tolak broadcast sebelum menjalankan hook plugin apa pun.
+    if (!raw.message || !raw.key?.remoteJid || !raw.key?.id) return;
     if (/@(broadcast|newsletter)$/.test(raw.key.remoteJid)) return;
     const identity = `${raw.key.remoteJid}:${raw.key.participant || ''}:${raw.key.id}`;
     if (seen.has(identity)) return;
@@ -68,7 +83,7 @@ export function createHandler(runtime) {
     let groupMetadata = { participants: [] };
     if (message.isGroup) {
       try { groupMetadata = await store.groupMetadata(conn, message.chat); }
-      catch (error) { logger.warn({ message: error.message }, 'Metadata grup tidak tersedia; hak admin ditolak secara aman.'); }
+      catch (error) { logger.warn('conn', 'Metadata grup tidak tersedia; hak admin ditolak secara aman.', error); }
     }
     const participants = groupMetadata.participants || [];
     for (const participant of participants) {
@@ -76,14 +91,21 @@ export function createHandler(runtime) {
     }
     message.sender = await conn.resolveJid(message.sender);
     const botJid = await conn.resolveJid(conn.user?.id || '');
-    const roots = await Promise.all(configuredJids(config.rowners).map((jid) => conn.resolveJid(jid)));
-    const owners = [...roots, ...await Promise.all(configuredJids(config.owners).map((jid) => conn.resolveJid(jid))), botJid];
-    const isROwner = roots.includes(message.sender) || message.sender === botJid;
-    const isOwner = owners.includes(message.sender);
+    const settings = ensureSettings(db.data, botJid, config);
+    const roots = await knownIds([
+      ...configuredJids(config.owner), ...configuredJids(config.ownerLid), ...configuredJids(config.rowners),
+    ], conn);
+    const senderIds = await knownIds([
+      message.sender, message.senderRaw, message.senderAlt,
+      raw.key.participant, raw.key.participantAlt, raw.key.remoteJidAlt,
+      ...(raw.key.fromMe ? [conn.user?.id, conn.user?.lid] : []),
+    ], conn);
+    const extraOwners = await knownIds(configuredJids(settings.owners), conn);
+    const isROwner = !raw.key.fromMe && [...senderIds].some((jid) => roots.has(jid));
+    const isOwner = raw.key.fromMe === true || isROwner || [...senderIds].some((jid) => extraOwners.has(jid));
     if (!config.public && !isOwner) return;
     const user = ensureUser(db.data, message.sender, config);
     const chat = ensureChat(db.data, message.chat);
-    const settings = ensureSettings(db.data, botJid, config);
     const admins = new Set();
     for (const participant of participants) {
       if (!participant.admin) continue;
@@ -100,10 +122,13 @@ export function createHandler(runtime) {
       formatDate: runtime.formatDate || (() => new Date().toLocaleString('id-ID', { timeZone: config.timezone })),
     };
     const fail = runtime.dfail || global.dfail || defaultDfail;
+    context.dfail = fail;
     if (user.banned && !isOwner) return;
     if (chat.isBanned && !isOwner) return;
     if (message.isGroup && chat.mutegc && !isOwner && !context.isAdmin) return;
-    if (config.printMessages) printMessage(message, logger, runtime.color);
+    const hasPrefix = matchPrefix(message.text, config.prefix) !== null ||
+      [...runtime.registry.plugins.values()].some((plugin) => !plugin.disabled && plugin.customPrefix !== undefined && matchPrefix(message.text, plugin.customPrefix) !== null);
+    if (hasPrefix || config.debug) printMessage(message, logger, { groupName: groupMetadata.subject || groupMetadata.name || '' });
 
     for (const [filename, plugin] of runtime.registry.plugins) {
       if (plugin.disabled) continue;
@@ -123,7 +148,7 @@ export function createHandler(runtime) {
         if (typeof plugin.all === 'function') await plugin.all.call(conn, message, ctx);
         if (typeof plugin.before === 'function' && await plugin.before.call(conn, message, ctx)) continue;
       } catch (error) {
-        logger.error({ plugin: filename, message: error.message }, 'Hook plugin gagal.');
+        logger.error('plugin', `${filename}: ${error.message}`, error);
         continue;
       }
       if (!selected) continue;
@@ -139,7 +164,7 @@ export function createHandler(runtime) {
         user.role = roleForLevel(user.level);
       } catch (error) {
         user.limit += cost;
-        logger.error({ plugin: filename, message: error.message }, 'Command gagal.');
+        logger.error('plugin', `${filename}: ${error.message}`, error);
         await message.reply('Terjadi kesalahan saat menjalankan perintah. Silakan hubungi owner.').catch(() => {});
       }
       return;

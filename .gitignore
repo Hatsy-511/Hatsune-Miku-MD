@@ -7,5 +7,6 @@ node_modules/
 /src/data/
 .env
 .env.*
+!.env.example
 /config.local.js
 *.log
