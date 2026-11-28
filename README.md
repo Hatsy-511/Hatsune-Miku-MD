@@ -13,6 +13,10 @@ Sesi di `sessions/`, DB di `database.json`, disimpan berkala dan saat berhenti. 
 
 Plugin adalah kode lokal tepercaya. Tambahkan satu `.js` per fitur dengan default export handler; kategori menu mengikuti `handler.tags`. Loader memantau tambah/ubah/hapus tanpa restart. Plugin rusak dinonaktifkan tanpa menjatuhkan bot. Perubahan helper/config memerlukan restart. Template dinonaktifkan.
 
+Kontrak plugin: `handler(m, ctx)` dengan `help[]`, `tags[]`, `command` (string/RegExp/array), opsional `customPrefix`, hook `all`/`before`, serta flag `owner`, `rowner`, `mods`, `premium`, `group`, `private`, `admin`, `botAdmin`, `limit`, `register`, `disabled`. `before` yang mengembalikan true melewati plugin itu. `limit: true` berbiaya 1; angka berarti biaya custom. Owner/premium bebas biaya. Ban diblokir diam-diam; mute grup tetap mengizinkan owner/admin. `rowners` berbeda dari owner biasa. LID tanpa pemetaan PN tidak dianggap sebagai nomor owner secara spekulatif.
+
+Prefix dapat berupa `'.'`, `['.', '!']`, `/^[.!]/`, atau `''`. Teks perintah tetap ASCII agar bisa disalin; small caps dipakai untuk judul/label. `menu` memuat kategori dari tags, bukan folder kosong. Gaya 1: quick reply; gaya 2: preview gambar besar; gaya 3: list (maksimal 10 baris, kategori lain tetap ada pada teks). Semua template `dmenut/dmenub/dmenuf/cmenut/cmenub/cmenuf/categoryLine` dan link/footer ada di config. Tanpa ref, tampilan persis bot lama tidak bisa dibandingkan.
+
 ## Asumsi dan batas verifikasi
 
 - `./ref` tidak tersedia. Tidak ada `ref/main.js` dibaca/disalin. `media/ryo.jpg` dan `media/tes.mp3` belum dapat disalin; tersedia fallback teks. Taruh media asli pada nama tersebut saat tersedia. Audio tidak dikirim otomatis.
@@ -22,6 +26,8 @@ Plugin adalah kode lokal tepercaya. Tambahkan satu `.js` per fitur dengan defaul
 - UI tombol/thumbnail perlu diuji di WhatsApp. `menuLink` kosong berarti tanpa tautan promosi.
 - Tidak ada AI, downloader, sticker, game, RPG, registrasi, pengaturan premium/ban, atau reset limit terjadwal. Flag/skema disediakan untuk plugin berikutnya. Limit dikembalikan jika handler gagal; XP hanya bertambah setelah sukses.
 - Penyimpanan auth multi-file untuk starter lokal, bukan deployment skala besar.
+- `npm install` telah dicoba tetapi DNS registry gagal (`EAI_AGAIN`). `node index.js` berhenti dengan pesan dependensi belum tersedia (kode 78), jadi pairing/QR dan pengiriman WhatsApp nyata belum terverifikasi. Tes lokal memakai socket/transport dan driver DB tiruan; tes tersebut tidak menggantikan instalasi lowdb/Baileys nyata.
+- `scripts/` dan `test/` adalah tooling pemeriksaan tanpa dependensi tambahan. Poll plugin hanya mengimpor ulang file yang berubah; cache modul ESM lama bertahan sampai restart proses.
 
 ```sh
 npm run check

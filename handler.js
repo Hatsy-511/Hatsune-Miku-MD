@@ -65,21 +65,25 @@ export function createHandler(runtime) {
 
     const { config, db, store, logger } = runtime;
     const message = await serialize(conn, raw);
-    const botJid = await conn.resolveJid(conn.user?.id || '');
-    const roots = configuredJids(config.rowners);
-    const owners = [...roots, ...configuredJids(config.owners), botJid];
-    const isROwner = roots.includes(message.sender) || message.sender === botJid;
-    const isOwner = owners.includes(message.sender);
-    if (!config.public && !isOwner) return;
-    const user = ensureUser(db.data, message.sender, config);
-    const chat = ensureChat(db.data, message.chat);
-    const settings = ensureSettings(db.data, botJid, config);
     let groupMetadata = { participants: [] };
     if (message.isGroup) {
       try { groupMetadata = await store.groupMetadata(conn, message.chat); }
       catch (error) { logger.warn({ message: error.message }, 'Metadata grup tidak tersedia; hak admin ditolak secara aman.'); }
     }
     const participants = groupMetadata.participants || [];
+    for (const participant of participants) {
+      store.link(participant.lid || participant.id, participant.phoneNumber);
+    }
+    message.sender = await conn.resolveJid(message.sender);
+    const botJid = await conn.resolveJid(conn.user?.id || '');
+    const roots = await Promise.all(configuredJids(config.rowners).map((jid) => conn.resolveJid(jid)));
+    const owners = [...roots, ...await Promise.all(configuredJids(config.owners).map((jid) => conn.resolveJid(jid))), botJid];
+    const isROwner = roots.includes(message.sender) || message.sender === botJid;
+    const isOwner = owners.includes(message.sender);
+    if (!config.public && !isOwner) return;
+    const user = ensureUser(db.data, message.sender, config);
+    const chat = ensureChat(db.data, message.chat);
+    const settings = ensureSettings(db.data, botJid, config);
     const admins = new Set();
     for (const participant of participants) {
       if (!participant.admin) continue;
@@ -90,7 +94,7 @@ export function createHandler(runtime) {
     const context = {
       conn, config, db, store, logger, message, user, chat, settings, botJid, participants, groupMetadata,
       plugins: runtime.registry.plugins,
-      isOwner, isROwner, isMods: isOwner || configuredJids(config.mods).includes(message.sender),
+      isOwner, isROwner, isMods: isOwner || (await Promise.all(configuredJids(config.mods).map((jid) => conn.resolveJid(jid)))).includes(message.sender),
       isPrems: isOwner || user.premiumTime > Date.now(),
       isAdmin: admins.has(message.sender), isBotAdmin: admins.has(botJid),
       formatDate: runtime.formatDate || (() => new Date().toLocaleString('id-ID', { timeZone: config.timezone })),
@@ -108,7 +112,7 @@ export function createHandler(runtime) {
       const command = body.split(/\s+/, 1)[0]?.toLowerCase() || '';
       const text = body.slice(command.length).trim();
       const args = text ? text.split(/\s+/) : [];
-      const selected = usedPrefix !== null && Boolean(command) && matchCommand(plugin.command, command);
+      const selected = usedPrefix !== null && (Boolean(command) || plugin.customPrefix !== undefined) && matchCommand(plugin.command, command);
       const denied = deniedFlag(plugin, context);
       const ctx = { ...context, usedPrefix: usedPrefix ?? '', command, text, args, filename };
       if (denied) {

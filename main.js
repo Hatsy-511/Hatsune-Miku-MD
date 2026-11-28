@@ -1,5 +1,4 @@
 import { readdir, stat, mkdir, rm } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -52,8 +51,7 @@ export class PluginLoader {
         revision = `${info.mtimeNs}:${info.ctimeNs}:${info.size}`;
         if (this.revisions.get(key) === revision) continue;
         this.revisions.set(key, revision);
-        const result = spawnSync(process.execPath, ['--check', filename], { encoding: 'utf8', timeout: 5000 });
-        if (result.error || result.status !== 0) throw new Error(result.error?.message || result.stderr.slice(0, 1500));
+        // Import ESM memvalidasi sintaks sebelum evaluasi, tanpa subproses tambahan.
         const plugin = (await import(`${pathToFileURL(filename).href}?revision=${revision}-${this.version++}`)).default;
         if (typeof plugin !== 'function') throw new Error('Default export harus berupa fungsi handler.');
         for (const field of ['help', 'tags']) {
@@ -68,7 +66,7 @@ export class PluginLoader {
         this.logger.info(`Plugin dimuat: ${key}${plugin.disabled ? ' (disabled)' : ''}`);
       } catch (error) {
         this.plugins.delete(key);
-        this.logger.error({ plugin: key, message: error.message }, 'Plugin dinonaktifkan; plugin lainnya tetap berjalan.');
+        this.logger.error({ plugin: key, type: error.name, message: error.message }, 'Plugin dinonaktifkan; plugin lainnya tetap berjalan.');
       }
     }
     this.plugins = new Map([...this.plugins].sort(([left], [right]) => left.localeCompare(right)));
@@ -102,6 +100,22 @@ export function loginOptions(settings, options = {}) {
   if (pairingCode && !/^[A-Z0-9]{8}$/.test(pairingCode)) throw new Error('Kode pairing custom harus tepat 8 huruf/angka.');
   if (method === 'pairing' && phoneNumber && !/^[1-9]\d{6,14}$/.test(phoneNumber)) throw new Error('Nomor pairing harus internasional, misalnya diawali kode negara, tanpa awalan 0.');
   return { method, phoneNumber, pairingCode };
+}
+
+export function createLoginHandler({ login, state, printQR, printPairing, onError }) {
+  let requested = false;
+  return async (update, conn) => {
+    if (!update.qr || state.creds.registered) return;
+    if (login.method === 'qr') { printQR(update.qr); return; }
+    if (requested) return;
+    // Flag dipasang sebelum await agar dua event berdekatan tidak meminta dua kode.
+    requested = true;
+    try {
+      const code = String(await conn.requestPairingCode(login.phoneNumber, login.pairingCode || undefined));
+      if (!/^[a-z0-9]{8}$/i.test(code)) throw new Error('Server mengembalikan kode pairing yang tidak valid.');
+      printPairing(`${code.slice(0, 4)}-${code.slice(4)}`);
+    } catch (error) { await onError(error); }
+  };
 }
 
 export async function start() {
@@ -145,7 +159,6 @@ export async function start() {
     formatDate: () => momentModule.default().tz(config.timezone).format('DD/MM/YYYY HH:mm:ss') });
   let conn, reconnectTimer;
   let stopping = false;
-  let pairingRequested = false;
   let reconnectAttempt = 0;
   let credentialsPending = Promise.resolve();
   const running = new Set();
@@ -159,9 +172,19 @@ export async function start() {
     await registry.close();
     await Promise.allSettled([...running]);
     await credentialsPending;
-    await db.close();
-    if (removeSession) await rm(sessions, { recursive: true, force: true });
+    try { await db.close(); }
+    finally { if (removeSession) await rm(sessions, { recursive: true, force: true }); }
   }
+
+  const handleLogin = createLoginHandler({
+    login, state,
+    printQR: (qr) => qrModule.default.generate(qr, { small: true }),
+    printPairing: (code) => console.log(chalkModule.default.green(`\nPAIRING CODE: ${code}\nBuka WhatsApp → Perangkat tertaut → Tautkan dengan nomor telepon.\n`)),
+    onError: async (error) => {
+      logger.error({ message: error.message }, 'Pairing gagal. Periksa nomor, koneksi, dan kode custom; jalankan ulang untuk mencoba lagi.');
+      await stop(78);
+    },
+  });
 
   function connect() {
     if (stopping) return;
@@ -172,6 +195,7 @@ export async function start() {
       cachedGroupMetadata: async (jid) => store.groupMetadata(current, jid),
     }), { store });
     conn = current;
+    store.link(current.user?.lid, current.user?.id);
     global.conn = conn;
     current.ev.on('creds.update', () => {
       if (stopping) return;
@@ -197,22 +221,12 @@ export async function start() {
     current.ev.on('connection.update', (update) => {
       void (async () => {
         if (current !== conn || stopping) return;
-        // QR event menandakan socket siap; kode diminta sekali per proses login.
-        if (update.qr && !state.creds.registered) {
-          if (login.method === 'qr') qrModule.default.generate(update.qr, { small: true });
-          else if (!pairingRequested) {
-            pairingRequested = true;
-            try {
-              const code = await current.requestPairingCode(login.phoneNumber, login.pairingCode || undefined);
-              console.log(chalkModule.default.green(`\nPAIRING CODE: ${String(code).match(/.{1,4}/g).join('-')}\nBuka WhatsApp → Perangkat tertaut → Tautkan dengan nomor telepon.\n`));
-            } catch (error) {
-              logger.error({ message: error.message }, 'Pairing gagal. Periksa nomor, koneksi, dan kode custom; jalankan ulang untuk mencoba lagi.');
-              await stop(78);
-            }
-          }
-        }
+        // QR event menandakan socket siap, baik untuk QR maupun pairing code.
+        await handleLogin(update, current);
+        if (stopping) return;
         if (update.connection === 'open') {
           reconnectAttempt = 0;
+          store.link(current.user?.lid, current.user?.id);
           ensureSettings(db.data, await current.resolveJid(current.user.id), config);
           await db.write();
           console.log(chalkModule.default.green(`${config.name} terhubung.`));
