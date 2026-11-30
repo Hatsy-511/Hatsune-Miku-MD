@@ -1,15 +1,15 @@
 function normalizeOwner(value) {
   const owner = String(value || '').trim().replace(/^\+/, '');
-  if (/^\d{7,15}$/.test(owner)) return `${owner}@s.whatsapp.net`;
-  if (/^\d{1,30}@(s\.whatsapp\.net|lid)$/.test(owner)) return owner;
+  if (/^[1-9]\d{6,14}$/.test(owner)) return `${owner}@s.whatsapp.net`;
+  if (/^[1-9]\d{6,14}@s\.whatsapp\.net$/.test(owner)) return owner;
   return null;
 }
 
 async function handler(message, { command, args, config, settings, db, usedPrefix }) {
-  const configured = [...new Set([...(config.owner || []), ...(config.ownerLid || [])].map(normalizeOwner).filter(Boolean))];
+  const configured = [...new Set([...(config.owner || []), ...(config.rowners || [])].map(normalizeOwner).filter(Boolean))];
   const extras = [...new Set((settings.owners || []).map(normalizeOwner).filter(Boolean))];
   if (command === 'listowner') {
-    await message.reply(`Owner utama:\n${configured.length ? configured.join('\n') : '(kosong)'}\n\nOwner tambahan:\n${extras.length ? extras.join('\n') : '(belum ada)'}`);
+    await message.reply(`Owner utama:\n${configured.length ? configured.map((id) => id.split('@')[0]).join('\n') : '(kosong)'}\n\nOwner tambahan:\n${extras.length ? extras.map((id) => id.split('@')[0]).join('\n') : '(belum ada)'}`);
     return;
   }
 
@@ -18,8 +18,8 @@ async function handler(message, { command, args, config, settings, db, usedPrefi
     return;
   }
   const owner = normalizeOwner(args[0]);
-  if (!owner) {
-    await message.reply('Nomor atau LID owner tidak valid.');
+  if (!owner || !/^\+?[1-9]\d{6,14}$/.test(args[0])) {
+    await message.reply('Nomor owner tidak valid. Gunakan nomor internasional, misalnya 6281234567890.');
     return;
   }
   if (command === 'addowner') {
@@ -40,12 +40,13 @@ async function handler(message, { command, args, config, settings, db, usedPrefi
     settings.owners = settings.owners.filter((value) => normalizeOwner(value) !== owner);
   }
 
-  try { await db.write(); }
-  catch (error) {
+  try {
+    await db.write();
+  } catch (error) {
     settings.owners = extras;
     throw error;
   }
-  await message.reply(command === 'addowner' ? `Owner tambahan ditambahkan: ${owner}` : `Owner tambahan dihapus: ${owner}`);
+  await message.reply(command === 'addowner' ? `Owner tambahan ditambahkan: ${owner.split('@')[0]}` : `Owner tambahan dihapus: ${owner.split('@')[0]}`);
 }
 
 handler.help = ['addowner <nomor>', 'delowner <nomor>', 'listowner'];

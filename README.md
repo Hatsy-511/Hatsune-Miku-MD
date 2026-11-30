@@ -11,7 +11,7 @@ hatsune-miku-md/
 │   └── testing/   pemeriksa sintaks dan pengujian regresi (tooling pengembangan)
 ├── plugins/
 │   ├── main/      menu.js, _example.js (disabled)
-│   ├── owner/     setmenu.js
+│   ├── owner/     setmenu.js, myid.js, owners.js
 │   └── 25 kategori lain, masing-masing kosong dengan .gitkeep
 ├── media/         gambar dan audio menu bila tersedia
 ├── json/          database.json dibuat saat runtime, diabaikan Git
@@ -32,11 +32,15 @@ npm test
 
 `index.js` menampilkan banner HATSUNE MIKU MD lalu mem-fork `./main.js`. Path plugin, media, dan data ditentukan berdasarkan lokasi proyek, bukan current working directory. Loader memindai `plugins/**/*.js` dan mendeteksi tambah/ubah/hapus tanpa restart. `handler.js` mempertahankan pipeline izin, LID, self/public, ban, mute, limit, dan XP.
 
-Atur `OWNER_NUMBER` dan `BOT_NUMBER` di `.env`; `.env.example` menyediakan placeholder. `OWNER_NUMBER` menjadi owner utama, sedangkan `BOT_NUMBER` hanya dipakai untuk pairing. Jika `BOT_NUMBER` kosong, nomor diminta lewat terminal. Kode custom opsional tepat 8 karakter huruf/angka. QR: `login.method: 'qr'` atau `node index.js --qr`. Tidak ada nomor/token bawaan di kode. Nama bot, banner, menu, dan watermark/footer konsisten HATSUNE MIKU MD.
+Atur nomor langsung di `config.js`; bot tidak memuat `.env` atau membaca nomor dari variabel environment. Isi `const owner = ['6281234567890'];` untuk owner utama (bisa lebih dari satu), lalu isi `login.phoneNumber` dengan nomor akun bot untuk pairing. Gunakan format internasional tanpa tanda `+` atau awalan `0`. Jika `login.phoneNumber` kosong, nomor diminta lewat terminal interaktif. Nomor contoh harus diganti dengan nomor sendiri. Kode custom opsional tepat 8 karakter huruf/angka. QR: `login.method: 'qr'` atau `node index.js --qr`. Tidak ada nomor/token bawaan di kode. Nama bot, banner, menu, dan watermark/footer konsisten HATSUNE MIKU MD.
 
 Data aktif: `json/database.json`, `sessions/`, `tmp/`. DB disimpan berkala dan saat berhenti. Untuk upgrade dari layout sebelumnya, startup memindahkan data `src/data/` dan database legacy di root ke lokasi baru jika belum ada tujuan. Dua sumber database atau sumber/tujuan yang sama-sama ada ditolak sebelum ada file dipindahkan. Sesi dan DB tidak ditimpa. Jalankan hanya satu proses per sesi.
 
-Command tetap `.menu`, `.menu <tag>`, `.menu all`, dan `.setmenu 1|2|3` khusus owner. Gaya tersimpan per akun bot dan bertahan setelah restart: 1 tombol, 2 preview thumbnail besar, 3 daftar kategori. Gagal mengirim tombol/media beralih ke teks. Template tampilan, `menuLink`, dan `menuFooter` dari config; tanpa tautan promo bawaan. Nama aset kompatibilitas `media/ryo.jpg` dan `media/tes.mp3` dipertahankan; audio tidak dikirim otomatis.
+Command menu: `.menu`, `.menu <tag>`, `.menu all`, dan `.setmenu 1|2|3` khusus owner. Gaya tersimpan per akun bot dan bertahan setelah restart: 1 tombol, 2 preview thumbnail besar, 3 daftar kategori. Gagal mengirim tombol/media beralih ke teks. Template tampilan, `menuLink`, dan `menuFooter` dari config; tanpa tautan promo bawaan. Nama aset kompatibilitas `media/ryo.jpg` dan `media/tes.mp3` dipertahankan; audio tidak dikirim otomatis.
+
+Nomor owner di config dan command pengelolaan owner memakai nomor WhatsApp internasional, bukan LID/JID. `.listowner` menampilkan nomor biasa. Pemetaan LID dari pesan WhatsApp tetap ditangani internal secara otomatis jika tersedia; kamu tidak perlu mengisi LID.
+
+Command identitas: `.myid` menampilkan JID, LID, dan status owner pengirim. Owner utama dapat memakai `.addowner <nomor>`, `.delowner <nomor>`, dan `.listowner`; owner tambahan disimpan per akun bot di database. Owner tambahan tidak dapat mengelola daftar owner, dan owner utama dari config tidak dapat dihapus lewat command.
 
 Kontrak plugin tetap: default export `handler(m, ctx)`, `help[]`, `tags[]`, `command` (string/RegExp/array), opsional `customPrefix`, hook `all`/`before`, flag `owner`, `rowner`, `mods`, `premium`, `group`, `private`, `admin`, `botAdmin`, `limit`, `register`, `disabled`. Plugin bawaan berada di kategori sesuai tags. Menu mengambil kategori dari tags aktif. Template disabled tidak tampil. Plugin rusak terisolasi; perubahan helper/config memerlukan restart.
 
@@ -52,7 +56,7 @@ docker compose up -d
 docker compose logs -f bot
 ```
 
-Compose memasang `config.js` read-only. File config pribadi, sesi, database, dan tmp tidak dimasukkan ke image. Data Docker memakai named volumes yang terpisah dari folder lokal; migrasi dari proses non-Docker memerlukan penyalinan backup DB/sesi ke volumes lebih dahulu. Jangan menjalankan dua proses dengan sesi yang sama. Untuk Docker tanpa Compose, config juga wajib di-bind-mount ke `/app/config.js`. Menghapus container tidak dimaksudkan menghapus volumes; jangan gunakan `down -v` jika ingin mempertahankan sesi.
+Isi nomor owner dan nomor bot di `config.js` sebelum menjalankan Compose. Compose memasang file tersebut read-only ke `/app/config.js`; konfigurasi nomor tidak memakai environment. Setelah mengubah config, restart bot agar perubahan dimuat. File config pribadi, sesi, database, dan tmp tidak dimasukkan ke image. Data Docker memakai named volumes yang terpisah dari folder lokal; migrasi dari proses non-Docker memerlukan penyalinan backup DB/sesi ke volumes lebih dahulu. Jangan menjalankan dua proses dengan sesi yang sama. Untuk Docker tanpa Compose, config juga wajib di-bind-mount ke `/app/config.js`. Menghapus container tidak dimaksudkan menghapus volumes; jangan gunakan `down -v` jika ingin mempertahankan sesi.
 
 Batas verifikasi:
 - `./ref` dan `../ref` tidak tersedia. Layout target menjadi acuan. Tidak ada main obfuscated yang dibaca atau disalin. Media asli belum tersedia, sehingga gambar/audio palsu tidak dibuat. Website lama tetap di direktori induk, di luar bot.
@@ -60,4 +64,6 @@ Batas verifikasi:
 - Instalasi sebelumnya terhalang DNS registry (`EAI_AGAIN`). Pairing/QR dan pengiriman WhatsApp nyata perlu akses jaringan dan dependensi terpasang. Tes memakai socket/transport serta driver DB yang diinjeksi; tidak menggantikan uji Baileys/lowdb nyata. Status pemeriksaan terbaru dilaporkan saat penyerahan.
 - Cache ESM versi plugin lama bertahan sampai proses direstart. List menampilkan maksimal 10 baris; kategori lain tetap bisa dipanggil lewat teks. Auth multi-file ditujukan untuk starter lokal.
 
-Jangan commit konfigurasi pribadi, sesi, database, atau token. Data runtime dan .env diabaikan Git.
+Jangan commit konfigurasi pribadi, sesi, database, atau token. Data runtime diabaikan Git. Aturan ignore untuk berkas `.env` lama tetap dipertahankan agar tidak terunggah tanpa sengaja; berkas tersebut tidak dipakai bot.
+
+Progres 30 November 2026: nomor owner/bot kini diatur langsung melalui `config.js`, pemuatan `.env` dan penerusan environment nomor pada Compose dihapus, dan command identitas serta pengelolaan owner sudah didokumentasikan. Pemeriksaan sintaks 21 file dan 34 tes regresi lulus. Instalasi dependensi dicoba ulang, tetapi masih gagal pada DNS registry npm (`EAI_AGAIN`); pairing dan pengiriman WhatsApp nyata belum diverifikasi.

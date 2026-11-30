@@ -14,9 +14,11 @@ const root = fileURLToPath(new URL('./', import.meta.url));
 function projectPaths(projectRoot) {
   const data = path.join(projectRoot, 'json');
   return {
-    root: projectRoot, data,
+    root: projectRoot,
+    data,
     plugins: path.join(projectRoot, 'plugins'),
-    sessions: path.join(projectRoot, 'sessions'), tmp: path.join(projectRoot, 'tmp'),
+    sessions: path.join(projectRoot, 'sessions'),
+    tmp: path.join(projectRoot, 'tmp'),
     database: path.join(data, 'database.json'),
   };
 }
@@ -24,8 +26,13 @@ function projectPaths(projectRoot) {
 export const runtimePaths = Object.freeze(projectPaths(root));
 
 async function exists(filename) {
-  try { await stat(filename); return true; }
-  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  try {
+    await stat(filename);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
 }
 
 export async function prepareDataDirectories(projectRoot = root) {
@@ -34,8 +41,10 @@ export async function prepareDataDirectories(projectRoot = root) {
   const moves = [];
   const destinations = new Set();
   for (const [legacy, destination] of [
-    ['database.json', paths.database], ['src/data/database.json', paths.database],
-    ['src/data/sessions', paths.sessions], ['src/data/tmp', paths.tmp],
+    ['database.json', paths.database],
+    ['src/data/database.json', paths.database],
+    ['src/data/sessions', paths.sessions],
+    ['src/data/tmp', paths.tmp],
   ]) {
     const source = path.join(projectRoot, legacy);
     if (!await exists(source)) continue;
@@ -46,8 +55,11 @@ export async function prepareDataDirectories(projectRoot = root) {
   // Semua konflik diperiksa dahulu; database/sesi baru tidak boleh tertimpa.
   for (const [source, destination] of moves) await rename(source, destination);
   // Hanya hapus direktori legacy yang benar-benar kosong; berkas lain tetap utuh.
-  try { await rmdir(path.join(projectRoot, 'src', 'data')); }
-  catch (error) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; }
+  try {
+    await rmdir(path.join(projectRoot, 'src', 'data'));
+  } catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+  }
   await mkdir(paths.sessions, { recursive: true, mode: 0o700 });
   await mkdir(paths.tmp, { recursive: true });
   return paths;
@@ -75,18 +87,23 @@ export class PluginLoader {
     this.closed = false;
     this.initialized = false;
   }
+
   reload() {
     const operation = this.pending.then(() => this.scan());
     this.pending = operation.catch(() => {});
     return operation;
   }
+
   async scan() {
     if (this.closed) return;
     const initial = !this.initialized;
     const files = await pluginFiles(this.directory);
     const present = new Set(files.map((filename) => path.relative(this.directory, filename).split(path.sep).join('/')));
     for (const key of this.revisions.keys()) {
-      if (!present.has(key)) { this.revisions.delete(key); this.plugins.delete(key); }
+      if (!present.has(key)) {
+        this.revisions.delete(key);
+        this.plugins.delete(key);
+      }
     }
     for (const filename of files) {
       const key = path.relative(this.directory, filename).split(path.sep).join('/');
@@ -119,10 +136,12 @@ export class PluginLoader {
     if (initial) this.logger.info('plugin', `dimuat ${this.plugins.size} plugin`);
     this.initialized = true;
   }
+
   validPattern(pattern) {
     return typeof pattern === 'string' || pattern instanceof RegExp ||
       Array.isArray(pattern) && pattern.length > 0 && pattern.every((value) => this.validPattern(value));
   }
+
   async start() {
     await this.reload();
     // Poll rekursif juga bekerja pada host tanpa dukungan fs.watch rekursif.
@@ -130,13 +149,22 @@ export class PluginLoader {
     this.timer = setInterval(async () => {
       if (scanning || this.closed) return;
       scanning = true;
-      try { await this.reload(); }
-      catch (error) { this.logger.error('plugin', `Pemindaian plugin gagal: ${error.message}`, error); }
-      finally { scanning = false; }
+      try {
+        await this.reload();
+      } catch (error) {
+        this.logger.error('plugin', `Pemindaian plugin gagal: ${error.message}`, error);
+      } finally {
+        scanning = false;
+      }
     }, this.interval);
     return this;
   }
-  async close() { this.closed = true; clearInterval(this.timer); await this.pending; }
+
+  async close() {
+    this.closed = true;
+    clearInterval(this.timer);
+    await this.pending;
+  }
 }
 
 export function loginOptions(settings, options = {}) {
@@ -153,7 +181,10 @@ export function createLoginHandler({ login, state, printQR, printPairing, onErro
   let requested = false;
   return async (update, conn) => {
     if (!update.qr || state.creds.registered) return;
-    if (login.method === 'qr') { printQR(update.qr); return; }
+    if (login.method === 'qr') {
+      printQR(update.qr);
+      return;
+    }
     if (requested) return;
     // Flag dipasang sebelum await agar dua event berdekatan tidak meminta dua kode.
     requested = true;
@@ -161,7 +192,9 @@ export function createLoginHandler({ login, state, printQR, printPairing, onErro
       const code = String(await conn.requestPairingCode(login.phoneNumber, login.pairingCode || undefined));
       if (!/^[a-z0-9]{8}$/i.test(code)) throw new Error('Server mengembalikan kode pairing yang tidak valid.');
       printPairing(`${code.slice(0, 4)}-${code.slice(4)}`);
-    } catch (error) { await onError(error); }
+    } catch (error) {
+      await onError(error);
+    }
   };
 }
 
@@ -180,9 +213,10 @@ export async function start() {
   if (![1, 2, 3].includes(config.menuStyle) || config.database.defaultLimit < 0 || config.database.saveIntervalMs < 1000 || config.plugins.pollIntervalMs < 100) {
     throw new Error('Pengaturan menuStyle, limit, atau interval tidak valid.');
   }
-  for (const field of ['owner', 'ownerLid', 'rowners', 'mods']) {
-    if (!Array.isArray(config[field]) || config[field].some((value) => typeof value !== 'string' || !/^\d+(@s\.whatsapp\.net|@lid)?$/.test(value))) {
-      throw new Error(`config.${field} harus array string nomor internasional atau JID.`);
+  for (const field of ['owner', 'rowners', 'mods']) {
+    const pattern = field === 'mods' ? /^\d+(@s\.whatsapp\.net|@lid)?$/ : /^[1-9]\d{6,14}$/;
+    if (!Array.isArray(config[field]) || config[field].some((value) => typeof value !== 'string' || !pattern.test(value))) {
+      throw new Error(`config.${field} harus array string ${field === 'mods' ? 'nomor internasional atau JID' : 'nomor internasional tanpa +, JID, atau LID'}.`);
     }
   }
   const login = loginOptions(config.login, options);
@@ -192,8 +226,11 @@ export async function start() {
   if (!state.creds.registered && login.method === 'pairing' && !login.phoneNumber) {
     if (!process.stdin.isTTY) throw new Error('Isi config.login.phoneNumber atau jalankan melalui terminal interaktif.');
     const terminal = createInterface({ input: process.stdin, output: process.stdout });
-    try { login.phoneNumber = (await terminal.question('Masukkan nomor WhatsApp internasional: ')).replace(/\D/g, ''); }
-    finally { terminal.close(); }
+    try {
+      login.phoneNumber = (await terminal.question('Masukkan nomor WhatsApp internasional: ')).replace(/\D/g, '');
+    } finally {
+      terminal.close();
+    }
     if (!/^[1-9]\d{6,14}$/.test(login.phoneNumber)) throw new Error('Nomor pairing tidak valid; gunakan format internasional tanpa awalan 0.');
   }
   const db = await loadDatabase(paths.database, config, logger);
@@ -202,9 +239,16 @@ export async function start() {
   global.db = db;
   global.config = config;
   global.dfail = defaultDfail;
-  const handle = createHandler({ config, db, registry, store, logger,
-    formatDate: () => momentModule.default().tz(config.timezone).format('DD/MM/YYYY HH:mm:ss') });
-  let conn, reconnectTimer;
+  const handle = createHandler({
+    config,
+    db,
+    registry,
+    store,
+    logger,
+    formatDate: () => momentModule.default().tz(config.timezone).format('DD/MM/YYYY HH:mm:ss'),
+  });
+  let conn;
+  let reconnectTimer;
   let stopping = false;
   let reconnectAttempt = 0;
   let credentialsPending = Promise.resolve();
@@ -219,12 +263,16 @@ export async function start() {
     await registry.close();
     await Promise.allSettled([...running]);
     await credentialsPending;
-    try { await db.close(); }
-    finally { if (removeSession) await rm(sessions, { recursive: true, force: true }); }
+    try {
+      await db.close();
+    } finally {
+      if (removeSession) await rm(sessions, { recursive: true, force: true });
+    }
   }
 
   const handleLogin = createLoginHandler({
-    login, state,
+    login,
+    state,
     printQR: (qr) => qrModule.default.generate(qr, { small: true }),
     printPairing: (code) => log.pairing(code),
     onError: async (error) => {
@@ -297,19 +345,42 @@ export async function start() {
         logger.info('conn', `koneksi ulang dalam ${wait / 1000} detik (status ${status ?? 'unknown'})`);
         clearTimeout(reconnectTimer);
         reconnectTimer = setTimeout(() => {
-          try { connect(); } catch (error) { logger.error('conn', 'Koneksi ulang gagal.', error); void stop(1); }
+          try {
+            connect();
+          } catch (error) {
+            logger.error('conn', 'Koneksi ulang gagal.', error);
+            void stop(1);
+          }
         }, wait);
-      })().catch((error) => { logger.error('conn', 'Event koneksi gagal.', error); void stop(1); });
+      })().catch((error) => {
+        logger.error('conn', 'Event koneksi gagal.', error);
+        void stop(1);
+      });
     });
   }
-  process.once('SIGINT', () => { void stop(); });
-  process.once('SIGTERM', () => { void stop(); });
-  process.on('message', (message) => { if (message === 'reset') process.send?.('reset'); });
-  try { await registry.start(); connect(); }
-  catch (error) { await stop(78); throw error; }
+  process.once('SIGINT', () => {
+    void stop();
+  });
+  process.once('SIGTERM', () => {
+    void stop();
+  });
+  process.on('message', (message) => {
+    if (message === 'reset') process.send?.('reset');
+  });
+
+  try {
+    await registry.start();
+    connect();
+  } catch (error) {
+    await stop(78);
+    throw error;
+  }
   return { stop, registry, db };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  start().catch((error) => { log.error('sys', `Gagal memulai bot: ${error.message}`, error); process.exitCode = 78; });
+  start().catch((error) => {
+    log.error('sys', `Gagal memulai bot: ${error.message}`, error);
+    process.exitCode = 78;
+  });
 }

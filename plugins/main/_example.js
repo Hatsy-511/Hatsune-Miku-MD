@@ -2,6 +2,7 @@
 async function handler(message, { text }) {
   await message.reply(text || 'Contoh handler inti.');
 }
+
 handler.help = ['example <teks>'];
 handler.tags = ['main'];
 handler.command = /^example$/i;

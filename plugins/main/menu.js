@@ -125,6 +125,7 @@ async function handler(message, context) {
     await plainReply(message, menu.text);
   }
 }
+
 handler.help = ['menu', 'menu <tag>', 'menu all'];
 handler.tags = ['main'];
 handler.command = /^(menu|help)$/i;

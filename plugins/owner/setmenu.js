@@ -22,10 +22,15 @@ async function handler(message, { args, usedPrefix, command, settings, db, logge
   }
   const previous = settings.menuStyle;
   settings.menuStyle = Number(args[0]);
-  try { await db.write(); }
-  catch (error) { settings.menuStyle = previous; throw error; }
+  try {
+    await db.write();
+  } catch (error) {
+    settings.menuStyle = previous;
+    throw error;
+  }
   await message.reply(`Gaya menu ${settings.menuStyle} tersimpan. Gunakan ${usedPrefix}menu untuk melihatnya.`);
 }
+
 handler.help = ['setmenu 1|2|3'];
 handler.tags = ['owner'];
 handler.command = /^setmenu$/i;

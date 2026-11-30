@@ -26,13 +26,20 @@ export function matchCommand(pattern, command) {
 
 export async function defaultDfail(flag, message) {
   const reasons = {
-    owner: 'Perintah ini khusus owner bot.', rowner: 'Perintah ini khusus pemilik utama bot.',
-    mods: 'Perintah ini khusus moderator bot.', premium: 'Perintah ini khusus pengguna premium.',
-    group: 'Perintah ini hanya dapat digunakan di grup.', private: 'Perintah ini hanya dapat digunakan di chat pribadi.',
-    admin: 'Perintah ini khusus admin grup.', botAdmin: 'Bot harus menjadi admin grup untuk menjalankan perintah ini.',
-    limit: 'Limit kamu tidak cukup untuk menjalankan perintah ini.', register: 'Kamu belum terdaftar. Hubungi owner bot.',
-    disabled: 'Perintah ini sedang dinonaktifkan.', banned: 'Kamu diblokir dari penggunaan bot.',
-    isBanned: 'Bot dinonaktifkan di chat ini.', mutegc: 'Bot sedang dibisukan di grup ini.',
+    owner: 'Perintah ini khusus owner bot.',
+    rowner: 'Perintah ini khusus pemilik utama bot.',
+    mods: 'Perintah ini khusus moderator bot.',
+    premium: 'Perintah ini khusus pengguna premium.',
+    group: 'Perintah ini hanya dapat digunakan di grup.',
+    private: 'Perintah ini hanya dapat digunakan di chat pribadi.',
+    admin: 'Perintah ini khusus admin grup.',
+    botAdmin: 'Bot harus menjadi admin grup untuk menjalankan perintah ini.',
+    limit: 'Limit kamu tidak cukup untuk menjalankan perintah ini.',
+    register: 'Kamu belum terdaftar. Hubungi owner bot.',
+    disabled: 'Perintah ini sedang dinonaktifkan.',
+    banned: 'Kamu diblokir dari penggunaan bot.',
+    isBanned: 'Bot dinonaktifkan di chat ini.',
+    mutegc: 'Bot sedang dibisukan di grup ini.',
     self: 'Bot sedang dalam mode self.',
   };
   await message.reply(reasons[flag] || 'Kamu tidak memiliki izin menjalankan perintah ini.');
@@ -40,10 +47,15 @@ export async function defaultDfail(flag, message) {
 
 function deniedFlag(plugin, context) {
   const checks = [
-    ['rowner', context.isROwner], ['owner', context.isOwner], ['mods', context.isMods],
-    ['premium', context.isPrems], ['group', context.message.isGroup], ['private', !context.message.isGroup],
+    ['rowner', context.isROwner],
+    ['owner', context.isOwner],
+    ['mods', context.isMods],
+    ['premium', context.isPrems],
+    ['group', context.message.isGroup],
+    ['private', !context.message.isGroup],
     ['admin', context.message.isGroup && context.isAdmin],
-    ['botAdmin', context.message.isGroup && context.isBotAdmin], ['register', context.user.registered || context.isOwner],
+    ['botAdmin', context.message.isGroup && context.isBotAdmin],
+    ['register', context.user.registered || context.isOwner],
   ];
   return checks.find(([flag, permitted]) => plugin[flag] && !permitted)?.[0];
 }
@@ -61,7 +73,9 @@ async function knownIds(values, conn) {
     const id = decodeJid(value);
     result.add(id);
     if (id.endsWith('@lid')) {
-      try { result.add(decodeJid(await conn.resolveJid(id))); } catch {}
+      try {
+        result.add(decodeJid(await conn.resolveJid(id)));
+      } catch {}
     }
   }
   return result;
@@ -82,8 +96,11 @@ export function createHandler(runtime) {
     const message = await serialize(conn, raw);
     let groupMetadata = { participants: [] };
     if (message.isGroup) {
-      try { groupMetadata = await store.groupMetadata(conn, message.chat); }
-      catch (error) { logger.warn('conn', 'Metadata grup tidak tersedia; hak admin ditolak secara aman.', error); }
+      try {
+        groupMetadata = await store.groupMetadata(conn, message.chat);
+      } catch (error) {
+        logger.warn('conn', 'Metadata grup tidak tersedia; hak admin ditolak secara aman.', error);
+      }
     }
     const participants = groupMetadata.participants || [];
     for (const participant of participants) {
@@ -93,7 +110,7 @@ export function createHandler(runtime) {
     const botJid = await conn.resolveJid(conn.user?.id || '');
     const settings = ensureSettings(db.data, botJid, config);
     const roots = await knownIds([
-      ...configuredJids(config.owner), ...configuredJids(config.ownerLid), ...configuredJids(config.rowners),
+      ...configuredJids(config.owner), ...configuredJids(config.rowners),
     ], conn);
     const senderIds = await knownIds([
       message.sender, message.senderRaw, message.senderAlt,
@@ -114,11 +131,25 @@ export function createHandler(runtime) {
       }
     }
     const context = {
-      conn, config, db, store, logger, message, user, chat, settings, botJid, participants, groupMetadata,
+      conn,
+      config,
+      db,
+      store,
+      logger,
+      message,
+      user,
+      chat,
+      settings,
+      botJid,
+      participants,
+      groupMetadata,
       plugins: runtime.registry.plugins,
-      isOwner, isROwner, isMods: isOwner || (await Promise.all(configuredJids(config.mods).map((jid) => conn.resolveJid(jid)))).includes(message.sender),
+      isOwner,
+      isROwner,
+      isMods: isOwner || (await Promise.all(configuredJids(config.mods).map((jid) => conn.resolveJid(jid)))).includes(message.sender),
       isPrems: isOwner || user.premiumTime > Date.now(),
-      isAdmin: admins.has(message.sender), isBotAdmin: admins.has(botJid),
+      isAdmin: admins.has(message.sender),
+      isBotAdmin: admins.has(botJid),
       formatDate: runtime.formatDate || (() => new Date().toLocaleString('id-ID', { timeZone: config.timezone })),
     };
     const fail = runtime.dfail || global.dfail || defaultDfail;
@@ -141,7 +172,10 @@ export function createHandler(runtime) {
       const denied = deniedFlag(plugin, context);
       const ctx = { ...context, usedPrefix: usedPrefix ?? '', command, text, args, filename };
       if (denied) {
-        if (selected) { await fail(denied, message, conn); return; }
+        if (selected) {
+          await fail(denied, message, conn);
+          return;
+        }
         continue;
       }
       try {
@@ -154,7 +188,10 @@ export function createHandler(runtime) {
       if (!selected) continue;
       const rawCost = plugin.limit === true ? 1 : Number(plugin.limit || 0);
       const cost = context.isPrems ? 0 : Number.isFinite(rawCost) ? Math.max(0, Math.floor(rawCost)) : 0;
-      if (user.limit < cost) { await fail('limit', message, conn); return; }
+      if (user.limit < cost) {
+        await fail('limit', message, conn);
+        return;
+      }
       // Reservasi sinkron mencegah dua command paralel memakai limit yang sama.
       user.limit -= cost;
       try {

@@ -12,10 +12,14 @@ export function restartDelay(attempt) {
 
 export function launch() {
   log.info('sys', 'Memulai launcher.');
-  let child, timer, stableTimer, killTimer;
+  let child;
+  let timer;
+  let stableTimer;
+  let killTimer;
   let stopping = false;
   let reset = false;
   let attempts = 0;
+
   function start() {
     reset = false;
     child = fork(fileURLToPath(mainModuleURL), process.argv.slice(2), {
@@ -29,7 +33,9 @@ export function launch() {
       }
       if (message === 'ready') {
         clearTimeout(stableTimer);
-        stableTimer = setTimeout(() => { attempts = 0; }, 60000);
+        stableTimer = setTimeout(() => {
+          attempts = 0;
+        }, 60000);
       }
     });
     child.on('error', (error) => log.error('sys', `Launcher gagal membuat proses: ${error.message}`, error));
@@ -45,6 +51,7 @@ export function launch() {
       timer = setTimeout(start, wait);
     });
   }
+
   function stop() {
     if (stopping) return;
     stopping = true;
@@ -53,9 +60,12 @@ export function launch() {
     child?.kill('SIGTERM');
     if (child && child.exitCode === null) killTimer = setTimeout(() => child.kill('SIGKILL'), 5000);
   }
+
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   start();
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) launch();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  launch();
+}
