@@ -13,6 +13,7 @@
     "test": "node lib/testing/run.js"
   },
   "dependencies": {
+    "duck-ai": "1.0.0",
     "baileys": "7.0.0-rc14",
     "lowdb": "3.0.0",
     "pino": "9.6.0",
